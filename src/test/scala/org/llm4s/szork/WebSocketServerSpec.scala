@@ -17,7 +17,7 @@ import org.llm4s.szork.adventures.AdventureLibrary
 import org.llm4s.szork.media.MediaCache
 import org.llm4s.szork.game.{AdventureOutline, ExitOutline, GameEngine, LocationOutline, PlayerInputGuardrail}
 import org.llm4s.llmconnect.model.Conversation
-import org.llm4s.szork.stubs.{DmAnswers, FakeImageClient, ScriptedDm}
+import org.llm4s.szork.stubs.{DmAnswers, FakeImageClient, LocalServer, ScriptedDm}
 import org.llm4s.testkit.Reply
 import org.llm4s.szork.websocket.TypedWebSocketServer
 import org.llm4s.szork.websocket.protocol._
@@ -134,7 +134,7 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
   override def beforeAll(): Unit = {
     server.setReuseAddr(true)
     server.start()
-    Thread.sleep(300)
+    LocalServer.awaitListening(port)
   }
 
   override def afterAll(): Unit = {

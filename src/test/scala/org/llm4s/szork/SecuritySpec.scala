@@ -13,6 +13,7 @@ import org.llm4s.szork.api.{Capabilities, SessionManager}
 import org.llm4s.szork.game.IdGenerator
 import org.llm4s.szork.media.MediaCache
 import org.llm4s.szork.persistence.{GameDirs, StepPersistence}
+import org.llm4s.szork.stubs.LocalServer
 import org.llm4s.szork.websocket.TypedWebSocketServer
 
 /** Regression tests for issue #25: game ids reaching the filesystem, and cross-site WebSocket access. */
@@ -78,7 +79,7 @@ class SecuritySpec extends AnyFunSuite with Matchers {
     )
     server.setReuseAddr(true)
     server.start()
-    Thread.sleep(300)
+    LocalServer.awaitListening(port)
 
     def connects(origin: String): Boolean = {
       val opened = new CountDownLatch(1)

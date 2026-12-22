@@ -14,7 +14,7 @@ import org.llm4s.testkit.{Reply, ScriptedLLMClient}
 import org.llm4s.szork.api._
 import org.llm4s.szork.game.{GameEngine, IdGenerator}
 import org.llm4s.szork.persistence.StepPersistence
-import org.llm4s.szork.stubs.ScriptedDm
+import org.llm4s.szork.stubs.{LocalServer, ScriptedDm}
 
 /** The whole server - HTTP routes and WebSocket gameplay - started from a config and scripted LLMs, over real
   * connections.
@@ -80,7 +80,7 @@ class SzorkServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
 
   override def beforeAll(): Unit = {
     app.start()
-    Thread.sleep(300)
+    LocalServer.awaitListening(config.wsPort)
   }
 
   override def afterAll(): Unit = {
@@ -362,9 +362,10 @@ class SzorkServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
     StepPersistence.gameExists(gameId) shouldBe true // the turn is still running
 
     turnGate.countDown()
-    eventually(!StepPersistence.gameExists(gameId))
+    val gameDir = saveRoot.resolve("saves").resolve(gameId)
+    eventually(!Files.exists(gameDir))
     Thread.sleep(200) // the turn's save, had it run after the delete, would have made the directory again
-    Files.exists(saveRoot.resolve("saves").resolve(gameId)) shouldBe false
+    Files.exists(gameDir) shouldBe false
     c.close()
   }
 

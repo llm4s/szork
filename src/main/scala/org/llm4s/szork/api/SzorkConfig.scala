@@ -11,6 +11,7 @@ import org.llm4s.llmconnect.model.ReasoningEffort
 import org.llm4s.config.Llm4sConfig
 import org.llm4s.llmconnect.{LLMClient, LLMConnect}
 import org.llm4s.llmconnect.config.ProviderConfig
+import org.llm4s.reliability.ReliableClient
 import com.typesafe.config.ConfigFactory
 import scala.jdk.CollectionConverters.*
 import org.slf4j.Logger
@@ -250,7 +251,10 @@ object SzorkConfig {
   /** The configuration from the environment (.env and the process environment), for the command-line tools. */
   lazy val instance: SzorkConfig = load()
 
-  /** An LLM client for `config`'s provider, built by llm4s from its provider configuration and model registry. */
+  /** An LLM client for `config`'s provider, built by llm4s from its provider configuration and model registry. llm4s's
+    * provider clients send each request once; `ReliableClient` makes a call again when the provider is busy or
+    * unreachable.
+    */
   def getLLMClient(config: SzorkConfig = instance): Either[String, LLMClient] =
     config.llmConfig match {
       case Some(llm) =>
@@ -258,7 +262,7 @@ object SzorkConfig {
           provider <- llm.toProviderConfig
           registry <- Llm4sConfig.modelRegistryService().left.map(_.message)
           client <- LLMConnect.getClient(provider)(using registry).left.map(_.message)
-        } yield client
+        } yield ReliableClient(client, llm.provider)
       case None =>
         Left("No LLM configuration found")
     }

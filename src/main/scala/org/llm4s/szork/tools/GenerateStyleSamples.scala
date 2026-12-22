@@ -69,9 +69,8 @@ object GenerateStyleSamples {
         Thread.sleep(3000)
       }
       println(s"Generating the $style sample...")
-      imageClient.generateImage(promptFor(style), options) match {
-        case Right(image) =>
-          val bytes = image.asBytes
+      imageClient.generateImage(promptFor(style), options).flatMap(_.bytes) match {
+        case Right(bytes) =>
           val path = outputDir.resolve(s"$style-sample.png")
           Files.write(path, bytes)
           println(s"  saved $path (${bytes.length / 1024} KB)")

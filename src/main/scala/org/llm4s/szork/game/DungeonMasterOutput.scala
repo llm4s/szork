@@ -17,11 +17,10 @@ import scala.util.Try
   * player is somewhere new, or looked around) or a `simple` response; fields a simple response has no use for are null.
   * `narrationText` comes first so it can be streamed to the player while the rest is written.
   *
-  * The two kinds are one object rather than a JSON Schema union (`anyOf`): llm4s requires an output schema's root to be
-  * an object, and the fields each kind must give are checked by [[GameResponseValidator.problems]], in the same retry.
+  * The two kinds are one object rather than a JSON Schema union (`anyOf`), which llm4s takes only since 1.1.0; the
+  * fields each kind must give are checked by [[GameResponseValidator.problems]], in the same retry.
   *
-  * A `@description` must be one string literal: `SchemaOf` reads only a literal, and silently describes a field by its
-  * name when its description is built (concatenated or interpolated). So the narration limits are written out in the
+  * A `@description` must be a constant string: `SchemaOf` does not compile any other. The narration limits are in the
   * narration's description, and `DungeonMasterOutputSpec` checks they are [[MaxSceneNarrationChars]] and
   * [[MaxSimpleNarrationChars]], and that every field has its description.
   */

@@ -103,8 +103,8 @@ thread, its history and per-turn usage (`runTurn`); **game/SceneMedia.scala** th
 in character with a `refused` `GameResponse` that changes nothing and is not saved.
 
 **game/DungeonMasterOutput.scala** - The answer every turn gives: the case class `Answer` (narration first; a
-`fullScene` or a `simple` response in one object, since llm4s requires an object at the root), with its schema derived
-by `SchemaOf` (`@description` must be one string literal). **game/GameResponseValidator.scala** - the rules the schema
+`fullScene` or a `simple` response in one object), with its schema derived
+by `SchemaOf` (`@description` must be a constant string). **game/GameResponseValidator.scala** - the rules the schema
 cannot say (ids, non-blank text, the fields each kind needs), run as llm4s's output check, and `read` into game data; `imageUpdate` is how the Dungeon Master asks for a new picture of a place that now looks
 different. A simple response may give `items`/`npcs` when the action changed what is here; the engine
 keeps the current scene (sent with every response) up to date with them. **game/PromptBuilder.scala** builds the system prompt; **game/WorldStateMiddleware.scala**

@@ -89,6 +89,28 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
     fedBack.content should include("brass lantern")
   }
 
+  test("play time carries on from the save when a game is restored, and each session is counted once") {
+    final class At(var time: Long) extends Clock { def now(): Long = time }
+    def played(engine: GameEngine) = engine.getGameState("game-1", None, None)
+
+    val firstClock = new At(1000L)
+    val original = GameEngine.create(ScriptedDm(), "first", clock = firstClock)
+    firstClock.time += 500
+    played(original).totalPlayTime shouldBe 500L
+    firstClock.time += 200
+    val saved = played(original)
+    saved.totalPlayTime shouldBe 700L
+
+    val laterClock = new At(90000L)
+    val restored = GameEngine.create(ScriptedDm(), "later", clock = laterClock)
+    laterClock.time += 50 // before the save is restored: not play time
+    restored.restoreGameState(saved)
+    laterClock.time += 30
+    played(restored).totalPlayTime shouldBe 730L
+    laterClock.time += 10
+    played(restored).totalPlayTime shouldBe 740L
+  }
+
   test("a save that ends mid-turn (a tool call without its result) is cut back and still plays") {
     val original = newEngine("midturn-save")
     original.initialize().isRight shouldBe true

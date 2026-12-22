@@ -166,16 +166,12 @@ object GameMetadataHelper {
     totalSteps = 1
   )
 
-  /** Update metadata after executing a step. */
-  def afterStep(
-    metadata: GameMetadata,
-    stepNumber: Int,
-    playTimeDelta: Long
-  ): GameMetadata = metadata.copy(
+  /** `metadata` once `step` is saved: the game's latest step, and its play time as that step's state has it. */
+  def afterStep(metadata: GameMetadata, step: StepData): GameMetadata = metadata.copy(
     lastSaved = System.currentTimeMillis(),
     lastPlayed = System.currentTimeMillis(),
-    currentStep = stepNumber,
-    totalSteps = math.max(metadata.totalSteps, stepNumber),
-    totalPlayTime = metadata.totalPlayTime + playTimeDelta
+    currentStep = step.metadata.stepNumber,
+    totalSteps = math.max(metadata.totalSteps, step.metadata.stepNumber),
+    totalPlayTime = step.gameState.totalPlayTime
   )
 }

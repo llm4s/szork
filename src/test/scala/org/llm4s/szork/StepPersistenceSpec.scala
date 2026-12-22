@@ -439,7 +439,7 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     StepPersistence.saveNewGame(step(1, "Start"), gameMetadata(1)) shouldBe Right(())
     StepPersistence.deleteGame(testGameId) shouldBe Right(())
 
-    StepPersistence.saveNextStep(step(2, "Later", Some("look")), 10L).isLeft shouldBe true
+    StepPersistence.saveNextStep(step(2, "Later", Some("look"))).isLeft shouldBe true
     Files.exists(testGameDir) shouldBe false
   }
 
@@ -458,8 +458,8 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
 
   test("a game whose latest step cannot be read loads from the highest step that can") {
     StepPersistence.saveNewGame(step(1, "Start"), gameMetadata(1)) shouldBe Right(())
-    StepPersistence.saveNextStep(step(2, "Second", Some("look")), 10L) shouldBe Right(())
-    StepPersistence.saveNextStep(step(3, "Third", Some("look")), 10L) shouldBe Right(())
+    StepPersistence.saveNextStep(step(2, "Second", Some("look"))) shouldBe Right(())
+    StepPersistence.saveNextStep(step(3, "Third", Some("look"))) shouldBe Right(())
     Files.writeString(testGameDir.resolve("step-0003").resolve("state.json"), "{ truncated")
 
     StepPersistence.loadLatestStep(testGameId).map(_.narrationText) shouldBe Right("Second")

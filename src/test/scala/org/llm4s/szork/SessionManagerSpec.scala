@@ -12,7 +12,7 @@ class SessionManagerSpec extends AnyFunSuite with Matchers {
   private val features = SessionFeatures(tts = false, stt = false, image = false, music = false)
 
   private def session(id: String, gameId: String): GameSession =
-    new GameSession(id, gameId, GameEngine.create(ScriptedDm(), id), None, None, features, ExecutionContext.parasitic)
+    new GameSession(id, gameId, new GameEngine(ScriptedDm(), id), None, None, features, ExecutionContext.parasitic)
 
   test("a game has one session: registering a second joins the first") {
     val manager = new SessionManager()

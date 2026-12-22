@@ -27,6 +27,8 @@ import org.llm4s.szork.streaming.StreamingJsonParser
   * which a turn changes only when it completes; makes the scenes' media through [[SceneMedia]]; and gives and takes the
   * state a save holds. It does not save: the server stores what [[getGameState]] returns.
   *
+  * @param llmClient
+  *   LLM client for AI narrative generation
   * @param sessionId
   *   Unique identifier for this game session
   * @param theme
@@ -60,10 +62,9 @@ import org.llm4s.szork.streaming.StreamingJsonParser
   * @param library
   *   The adventure library, which keeps the pictures of a library adventure's locations and one music track per mood
   *   (None: every picture and track is made for this game alone); see [[SceneMedia]]
-  * @param llmClient
-  *   LLM client for AI narrative generation (implicit)
   */
 class GameEngine(
+  llmClient: LLMClient,
   sessionId: String = "",
   theme: Option[String] = None,
   artStyle: Option[String] = None,
@@ -79,7 +80,7 @@ class GameEngine(
   subagents: SubagentSettings = SubagentSettings.default,
   reasoning: Option[ReasoningEffort] = None,
   library: Option[AdventureLibrary] = None
-)(implicit llmClient: LLMClient) {
+) {
   private implicit val logger: org.slf4j.Logger = LoggerFactory.getLogger(getClass.getSimpleName)
 
   private val themeDescription = PromptBuilder.themeDescription(theme)
@@ -651,43 +652,4 @@ object GameEngine {
 
   /** The id of the Dungeon Master agent. */
   val AgentId: String = "szork-dungeon-master"
-
-  /** A new engine: the constructor, with the LLM client passed as the first argument rather than implicitly. The
-    * parameters are the constructor's ([[GameEngine]]).
-    */
-  def create(
-    llmClient: LLMClient,
-    sessionId: String = "",
-    theme: Option[String] = None,
-    artStyle: Option[String] = None,
-    adventureOutline: Option[AdventureOutline] = None,
-    clock: Clock = SystemClock,
-    ttsClient: Option[TTSClient] = None,
-    narrationVoice: String = SpeechConfig.DefaultVoice,
-    imageClient: Option[ImageClient] = None,
-    musicClient: Option[MusicClient] = None,
-    tracing: Option[Tracing] = None,
-    contextWindow: Option[ContextWindowConfig] = Some(DefaultContextWindow),
-    inputGuardrails: Seq[InputGuardrail] = PlayerInputGuardrail.default,
-    subagents: SubagentSettings = SubagentSettings.default,
-    reasoning: Option[ReasoningEffort] = None,
-    library: Option[AdventureLibrary] = None
-  ): GameEngine =
-    new GameEngine(
-      sessionId,
-      theme,
-      artStyle,
-      adventureOutline,
-      clock,
-      ttsClient,
-      narrationVoice,
-      imageClient,
-      musicClient,
-      tracing,
-      contextWindow,
-      inputGuardrails,
-      subagents,
-      reasoning,
-      library
-    )(using llmClient)
 }

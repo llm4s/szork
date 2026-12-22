@@ -14,7 +14,7 @@ import org.llm4s.szork.spi.Clock
 class GameEngineAgentSpec extends AnyFunSuite with Matchers {
 
   private def newEngine(sessionId: String): GameEngine =
-    GameEngine.create(llmClient = ScriptedDm(), sessionId = sessionId, theme = Some("underground realm"))
+    new GameEngine(llmClient = ScriptedDm(), sessionId = sessionId, theme = Some("underground realm"))
 
   test("each turn continues the same conversation, without the system prompt in its history") {
     val engine = newEngine("thread-test")
@@ -74,7 +74,7 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
     val llm = ScriptedDm { case ScriptedDm.Command("take lantern") =>
       Reply.toolCall("add_inventory_item", """{"item": "brass lantern"}""", id = Some("call-1"))
     }
-    val engine = GameEngine.create(llmClient = llm, sessionId = "tool-test")
+    val engine = new GameEngine(llmClient = llm, sessionId = "tool-test")
     engine.initialize().isRight shouldBe true
 
     engine.processCommand("take lantern").isRight shouldBe true
@@ -94,7 +94,7 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
     def played(engine: GameEngine) = engine.getGameState("game-1", None, None)
 
     val firstClock = new At(1000L)
-    val original = GameEngine.create(ScriptedDm(), "first", clock = firstClock)
+    val original = new GameEngine(ScriptedDm(), "first", clock = firstClock)
     firstClock.time += 500
     played(original).totalPlayTime shouldBe 500L
     firstClock.time += 200
@@ -102,7 +102,7 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
     saved.totalPlayTime shouldBe 700L
 
     val laterClock = new At(90000L)
-    val restored = GameEngine.create(ScriptedDm(), "later", clock = laterClock)
+    val restored = new GameEngine(ScriptedDm(), "later", clock = laterClock)
     laterClock.time += 50 // before the save is restored: not play time
     restored.restoreGameState(saved)
     laterClock.time += 30
@@ -143,7 +143,7 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
         Reply.text(DmAnswers.simple("You take the lamp.", "entrance", "take"))
       case _ => Reply.text(entrance)
     }
-    val engine = GameEngine.create(llm, "carried")
+    val engine = new GameEngine(llm, "carried")
     engine.initialize().isRight shouldBe true
     engine.getCurrentScene.get.items shouldBe List("Brass Lamp", "rope")
 
@@ -177,7 +177,7 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
 
   test("a turn that fails after its tools ran leaves the inventory, the world and the conversation as they were") {
     val failing = takesTheLampThen(_ => Reply.failure(org.llm4s.error.ValidationError("model", "the provider failed")))
-    val engine = GameEngine.create(failing, "failing-turn")
+    val engine = new GameEngine(failing, "failing-turn")
     engine.initialize().isRight shouldBe true
     val before = engine.getMessages
 
@@ -187,7 +187,7 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
   test("a turn stopped at the step limit is a failed turn: nothing of it is kept") {
     // after the lamp and the fact, it keeps calling tools until the turn runs out of steps
     val looping = takesTheLampThen(n => Reply.toolCall("get_location_state", s"""{"location_id": "room_$n"}"""))
-    val engine = GameEngine.create(looping, "step-limited-turn")
+    val engine = new GameEngine(looping, "step-limited-turn")
     engine.initialize().isRight shouldBe true
     val before = engine.getMessages
 
@@ -201,13 +201,13 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
     val tookTheLantern = ScriptedDm { case ScriptedDm.Command("take lantern") =>
       Reply.toolCall("add_inventory_item", """{"item": "lantern"}""")
     }
-    val original = GameEngine.create(tookTheLantern, "created", clock = new At(1000L))
+    val original = new GameEngine(tookTheLantern, "created", clock = new At(1000L))
     original.initialize().isRight shouldBe true
     original.processCommand("take lantern").isRight shouldBe true
     val saved = original.getGameState("game-1", None, None)
     saved.createdAt shouldBe 1000L
 
-    val restored = GameEngine.create(tookTheLantern, "restored", clock = new At(9000L))
+    val restored = new GameEngine(tookTheLantern, "restored", clock = new At(9000L))
     restored.initialize().isRight shouldBe true
     restored.processCommand("go north").isRight shouldBe true
     restored.locationChangedLastTurn shouldBe true

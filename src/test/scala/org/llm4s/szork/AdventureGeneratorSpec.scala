@@ -250,7 +250,7 @@ class AdventureGeneratorSpec extends AnyFunSuite with Matchers {
   }
 
   test("a saved game keeps the whole outline") {
-    val engine = GameEngine.create(ScriptedDm(), sessionId = "outline-save", adventureOutline = Some(outline))
+    val engine = new GameEngine(ScriptedDm(), sessionId = "outline-save", adventureOutline = Some(outline))
     engine.initialize().isRight shouldBe true
     val state = engine.getGameState("game-1", None, None)
     val restored = GameStateCodec.fromJson(ujson.read(ujson.write(GameStateCodec.toJson(state))))

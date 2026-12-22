@@ -47,6 +47,7 @@ object EngineFactory {
     (sessionId, theme, artStyle, outline, features) =>
       Right(
         new GameEngine(
+          llmClient = llmClient,
           sessionId = sessionId,
           theme = theme,
           artStyle = artStyle,
@@ -62,7 +63,7 @@ object EngineFactory {
           subagents = subagents,
           reasoning = config.reasoningEffort,
           library = library
-        )(using llmClient))
+        ))
   }
 
   private val logger = LoggerFactory.getLogger(getClass.getSimpleName)

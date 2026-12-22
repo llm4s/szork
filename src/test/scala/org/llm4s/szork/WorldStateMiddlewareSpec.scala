@@ -74,11 +74,7 @@ class WorldStateMiddlewareSpec extends AnyFunSuite with Matchers {
   private def scripted(): ScriptedLLMClient = ScriptedDm(readsTheState.orElse(ScriptedDm.takesItems))
 
   private def newEngine(llm: ScriptedLLMClient, window: Option[ContextWindowConfig] = None): GameEngine =
-    GameEngine.create(
-      llmClient = llm,
-      sessionId = "state-test",
-      adventureOutline = Some(outline),
-      contextWindow = window)
+    new GameEngine(llmClient = llm, sessionId = "state-test", adventureOutline = Some(outline), contextWindow = window)
 
   private def play(engine: GameEngine, commands: String*): Unit = commands.foreach { command =>
     withClue(command)(engine.processCommand(command).isRight shouldBe true)

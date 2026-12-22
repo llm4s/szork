@@ -74,7 +74,7 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     if (theme.contains("explode")) throw new IllegalStateException("secret internal detail")
     else
       Right(
-        GameEngine.create(
+        new GameEngine(
           ScriptedDm(failsTheTurn),
           sessionId,
           theme,
@@ -128,7 +128,7 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
         org.llm4s.testkit.Reply.text(DmAnswers.simple("You wait.", "cavern_entrance", "wait"))
       }
       gatedLLMs.add(llm)
-      Right(GameEngine.create(llm, sessionId, theme, artStyle, outline))
+      Right(new GameEngine(llm, sessionId, theme, artStyle, outline))
     },
     sttClient = None,
     workPool = workPool,

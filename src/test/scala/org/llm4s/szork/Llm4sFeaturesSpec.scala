@@ -35,7 +35,7 @@ class Llm4sFeaturesSpec extends AnyFunSuite with Matchers {
     val tracing = new NoOpTracing {
       override def traceEvent(event: TraceEvent): Either[LLMError, Unit] = { events += event; Right(()) }
     }
-    val engine = GameEngine.create(ScriptedDm(), "traced", tracing = Some(tracing))
+    val engine = new GameEngine(ScriptedDm(), "traced", tracing = Some(tracing))
     engine.initialize().isRight shouldBe true
     engine.processCommand("go north", onTextChunk = Some(_ => ())).isRight shouldBe true
 
@@ -49,7 +49,7 @@ class Llm4sFeaturesSpec extends AnyFunSuite with Matchers {
     val looping = ScriptedDm {
       case c if ScriptedDm.lastUserText(c) == "loop" => Reply.toolCall("list_inventory")
     }
-    val engine = GameEngine.create(looping, "looping")
+    val engine = new GameEngine(looping, "looping")
     engine.initialize().isRight shouldBe true
 
     val stuck = engine.processCommand("loop")
@@ -89,7 +89,7 @@ class Llm4sFeaturesSpec extends AnyFunSuite with Matchers {
 
   test("an answer that is not the output schema is corrected by the model, and the corrected answer is used") {
     val llm = correctingLLM()
-    val engine = GameEngine.create(llm, "correcting")
+    val engine = new GameEngine(llm, "correcting")
     engine.initialize().isRight shouldBe true
 
     engine.processCommand("test").toOption.get.text shouldBe "The dust settles."
@@ -101,7 +101,7 @@ class Llm4sFeaturesSpec extends AnyFunSuite with Matchers {
 
   test("a streamed turn ends with the corrected narration") {
     val llm = correctingLLM()
-    val engine = GameEngine.create(llm, "correcting-stream")
+    val engine = new GameEngine(llm, "correcting-stream")
     engine.initialize().isRight shouldBe true
 
     val response = engine.processCommand("test", onTextChunk = Some(_ => ()))

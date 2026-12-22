@@ -61,14 +61,14 @@ class WireFormatSpec extends AnyFunSuite with Matchers {
 
   test("a call an overloaded provider refuses is made again, so the player's turn does not fail") {
     FakeAnthropic.using(_ => openingAnswer, overloaded = 1) { api =>
-      GameEngine.create(api.client(), "wire").initialize() shouldBe Right("You stand in the hall.")
+      new GameEngine(api.client(), "wire").initialize() shouldBe Right("You stand in the hall.")
       api.requests should have size 2
     }
   }
 
   test("the Dungeon Master's request carries the outline, the game state and the game's tools") {
     FakeAnthropic.using(_ => openingAnswer) { api =>
-      val engine = GameEngine.create(api.client(), "wire", adventureOutline = Some(outline))
+      val engine = new GameEngine(api.client(), "wire", adventureOutline = Some(outline))
       engine.initialize() shouldBe Right("You stand in the hall.")
       engine.processCommand("look").isRight shouldBe true
 
@@ -99,14 +99,14 @@ class WireFormatSpec extends AnyFunSuite with Matchers {
       api.requests.head("thinking")("type").str shouldBe "adaptive"
     }
     FakeAnthropic.using(_ => openingAnswer) { api =>
-      val engine = GameEngine.create(api.client(Some("claude-sonnet-5-5")), "wire", reasoning = low)
+      val engine = new GameEngine(api.client(Some("claude-sonnet-5-5")), "wire", reasoning = low)
       engine.initialize().isRight shouldBe true
       api.requests.head("output_config")("effort").str shouldBe "low"
       api.requests.head("max_tokens").num.toInt shouldBe GameEngine.MaxOutputTokens
     }
     // An older model reasons within a budget, which must leave room for the answer
     FakeAnthropic.using(_ => openingAnswer) { api =>
-      val engine = GameEngine.create(api.client(Some("claude-sonnet-4-6")), "wire", reasoning = low)
+      val engine = new GameEngine(api.client(Some("claude-sonnet-4-6")), "wire", reasoning = low)
       engine.initialize().isRight shouldBe true
       val request = api.requests.head
       request("thinking")("budget_tokens").num.toInt should be < GameEngine.MaxOutputTokens / 2
@@ -114,7 +114,7 @@ class WireFormatSpec extends AnyFunSuite with Matchers {
     }
     // No effort set: nothing about reasoning is sent
     FakeAnthropic.using(_ => openingAnswer) { api =>
-      GameEngine.create(api.client(Some("claude-sonnet-5-5")), "wire").initialize().isRight shouldBe true
+      new GameEngine(api.client(Some("claude-sonnet-5-5")), "wire").initialize().isRight shouldBe true
       (api.requests.head.obj.keySet & Set("output_config", "thinking")) shouldBe Set.empty
     }
   }

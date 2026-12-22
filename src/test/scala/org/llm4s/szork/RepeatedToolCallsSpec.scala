@@ -20,7 +20,7 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
       case c if ScriptedDm.lastUserText(c) == "take lamp" =>
         Reply.toolCall("add_inventory_item", """{"item": "lamp"}""")
     }
-    val engine = GameEngine.create(repeating, "repeating")
+    val engine = new GameEngine(repeating, "repeating")
     engine.initialize().isRight shouldBe true
 
     engine.processCommand("take lamp").toOption.get.text shouldBe "You take the lamp."
@@ -43,7 +43,7 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
           Reply.toolCall("get_location_state", s"""{"location_id": "room_$round"}""")
         else Reply.text(DmAnswers.simple("You take the lamp.", "cavern_entrance", "take"))
     }
-    val engine = GameEngine.create(dithering, "dithering")
+    val engine = new GameEngine(dithering, "dithering")
     engine.initialize().isRight shouldBe true
 
     engine.processCommand("take lamp").toOption.get.text shouldBe "You take the lamp."
@@ -72,7 +72,7 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
           case None => Reply.text(DmAnswers.simple("You find no way out.", "cavern_entrance", "search"))
         }
     }
-    val engine = GameEngine.create(llm, "spent")
+    val engine = new GameEngine(llm, "spent")
     engine.initialize().isRight shouldBe true
     engine.processCommand("find a way out").isRight shouldBe true
 
@@ -107,7 +107,7 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
       case c if ScriptedDm.lastUserText(c) == "check the door" =>
         Reply.text(DmAnswers.simple("The door stands open.", "cavern_entrance", "examine"))
     }
-    val engine = GameEngine.create(llm, "rereading")
+    val engine = new GameEngine(llm, "rereading")
     engine.initialize().isRight shouldBe true
 
     engine.processCommand("check the door").isRight shouldBe true
@@ -135,7 +135,7 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
       case c if ScriptedDm.lastUserText(c) == "open the trapdoor" =>
         Reply.text(DmAnswers.simple("There is no trapdoor.", "cavern_entrance", "open"))
     }
-    val engine = GameEngine.create(llm, "refused")
+    val engine = new GameEngine(llm, "refused")
     engine.initialize().isRight shouldBe true
     engine.processCommand("open the trapdoor").isRight shouldBe true
 
@@ -188,7 +188,7 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
         if (done < flags.size) Reply.toolCall("set_location_flag", s"""{"flag": "door", "value": "${flags(done)}"}""")
         else Reply.text(DmAnswers.simple("You leave the door open.", "cavern_entrance", "fiddle"))
     }
-    val engine = GameEngine.create(llm, "setting-back")
+    val engine = new GameEngine(llm, "setting-back")
     engine.initialize().isRight shouldBe true
 
     engine.processCommand("fiddle with the door").isRight shouldBe true

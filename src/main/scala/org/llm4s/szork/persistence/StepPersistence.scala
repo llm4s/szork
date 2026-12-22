@@ -5,7 +5,7 @@ import org.llm4s.szork.error.ErrorHandling.*
 import ujson.*
 import org.llm4s.szork.game.IdGenerator
 import org.llm4s.szork.media.AtomicFiles
-import java.nio.file.{Files, Path, Paths, StandardCopyOption}
+import java.nio.file.{Files, LinkOption, Path, Paths, StandardCopyOption}
 import java.nio.charset.StandardCharsets
 import org.slf4j.{Logger, LoggerFactory}
 import scala.util.{Try, Using}
@@ -24,11 +24,17 @@ import scala.jdk.CollectionConverters.*
   *   step-0002/
   *     ...
   * ```
+  *
+  * Only the last [[KeptSteps]] steps are kept: a game is played on from its latest step, and the ones before it are a
+  * fallback for when that cannot be read.
   */
 object StepPersistence {
   private val logger: Logger = LoggerFactory.getLogger(getClass.getSimpleName)
   // Where games are saved: the server's SzorkConfig.savesDirectory, set at startup. Tests use a temporary directory.
   @volatile private var saveRoot: Path = Paths.get("szork-saves")
+
+  /** How many of a game's steps are kept, the latest included. */
+  private val KeptSteps: Int = 5
 
   /** Saves games under `dir` from now on. */
   private[szork] def useSaveDirectory(dir: Path): Unit = saveRoot = dir
@@ -51,7 +57,9 @@ object StepPersistence {
 
   /** Get the step directory path. */
   private def getStepDir(gameId: String, stepNumber: Int): Path =
-    getGameDir(gameId).resolve(f"step-$stepNumber%04d")
+    getGameDir(gameId).resolve(stepDirName(stepNumber))
+
+  private def stepDirName(stepNumber: Int): String = f"step-$stepNumber%04d"
 
   /** Ensure game directory exists. */
   private def ensureGameDir(gameId: String): Path = {
@@ -154,8 +162,8 @@ object StepPersistence {
   def saveNewGame(step: Int, state: GameState, metadata: GameMetadata): SzorkResult[Unit] =
     saveStep(step, state).flatMap(_ => saveGameMetadata(metadata))
 
-  /** Saves a later step, then records it in the game's game.json. A game whose game.json is gone (it was deleted) is
-    * not saved: nothing of it is written again.
+  /** Saves a later step, records it in the game's game.json, then removes old steps. A game whose game.json is gone (it
+    * was deleted) is not saved: nothing of it is written again.
     */
   def saveNextStep(step: Int, state: GameState): SzorkResult[Unit] =
     for {
@@ -163,7 +171,20 @@ object StepPersistence {
         PersistenceError(s"Failed to save step: ${e.message}", e.cause, operation = "save"))
       _ <- saveStep(step, state)
       _ <- saveGameMetadata(GameMetadataHelper.afterStep(metadata, step, state))
-    } yield ()
+    } yield removeOldSteps(state.gameId, step)
+
+  /** Removes the steps before the last [[KeptSteps]] up to `latest`, which has just been saved - unless none of the
+    * others to keep can be read, as an older one may then be the only fallback. Steps numbered after `latest` are left
+    * alone. A step that cannot be removed is logged, and tried again at the next save.
+    */
+  private def removeOldSteps(gameId: String, latest: Int): Unit = {
+    val (kept, old) = listSteps(gameId).filter(_ <= latest).reverse.splitAt(KeptSteps)
+    if (old.nonEmpty && kept.exists(step => step != latest && loadStep(gameId, step).isRight))
+      old.foreach { step =>
+        try deleteRecursively(getStepDir(gameId, step))
+        catch { case e: Exception => logger.warn(s"Could not remove old step $step of game $gameId", e) }
+      }
+  }
 
   /** Load the game's state as of a step. */
   def loadStep(gameId: String, stepNumber: Int): SzorkResult[GameState] =
@@ -200,7 +221,7 @@ object StepPersistence {
       }
     }
 
-  /** List all step numbers for a game. */
+  /** The numbers of a game's steps, in order: its directories (not links to any) with a step's name. */
   def listSteps(gameId: String): List[Int] =
     try {
       val gameDir = getGameDir(gameId)
@@ -212,10 +233,10 @@ object StepPersistence {
         stream
           .iterator()
           .asScala
-          .map(_.getFileName.toString)
-          .filter(_.startsWith("step-"))
-          .flatMap { name =>
-            Try(name.substring(5).toInt).toOption
+          .filter(Files.isDirectory(_, LinkOption.NOFOLLOW_LINKS))
+          .flatMap { dir =>
+            val name = dir.getFileName.toString
+            Try(name.substring(5).toInt).toOption.filter(stepDirName(_) == name)
           }
           .toList
           .sorted
@@ -248,9 +269,9 @@ object StepPersistence {
         Left(PersistenceError(s"Failed to delete game: ${e.getMessage}", Some(e), operation = "delete"))
     }
 
-  /** Delete a directory recursively. */
+  /** Delete a directory recursively. A link in it is deleted, not what it leads to. */
   private def deleteRecursively(path: Path): Unit = {
-    if (Files.isDirectory(path)) {
+    if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
       Using.resource(Files.newDirectoryStream(path)) { stream =>
         stream.forEach(deleteRecursively)
       }

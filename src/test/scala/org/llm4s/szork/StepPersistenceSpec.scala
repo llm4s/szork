@@ -372,6 +372,96 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     StepPersistence.loadLatestStep(testGameId).isLeft shouldBe true
   }
 
+  /** Saves steps 1 to `last` as a game being played does; step n is of a player carrying "item n". */
+  private def play(last: Int): Unit = {
+    StepPersistence.saveNewGame(1, carrying("item 1"), gameMetadata(1)) shouldBe Right(())
+    (2 to last).foreach(n => StepPersistence.saveNextStep(n, carrying(s"item $n")) shouldBe Right(()))
+  }
+
+  private def stepDir(step: Int): Path = testGameDir.resolve(f"step-$step%04d")
+  private def damage(steps: Int*): Unit =
+    steps.foreach(n => Files.writeString(stepDir(n).resolve("state.json"), "{ truncated"))
+
+  test("only a game's last five steps are kept, and they are still a fallback for the latest") {
+    play(5)
+    StepPersistence.listSteps(testGameId) shouldBe List(1, 2, 3, 4, 5)
+    play(8)
+    StepPersistence.listSteps(testGameId) shouldBe List(4, 5, 6, 7, 8)
+    StepPersistence.loadGameMetadata(testGameId).map(m => (m.currentStep, m.totalSteps)) shouldBe Right((8, 8))
+
+    damage(8, 7)
+    StepPersistence.loadLatestStep(testGameId) shouldBe Right(carrying("item 6"))
+  }
+
+  test("an older game with more steps is cut to its last five by its next save, not by loading it") {
+    (1 to 9).foreach(n => StepPersistence.saveStep(n, carrying(s"item $n")))
+    StepPersistence.saveGameMetadata(gameMetadata(9))
+    StepPersistence.loadLatestStep(testGameId) shouldBe Right(carrying("item 9"))
+    StepPersistence.listSteps(testGameId) should have size 9
+
+    StepPersistence.saveNextStep(10, carrying("item 10")) shouldBe Right(())
+    StepPersistence.listSteps(testGameId) shouldBe List(6, 7, 8, 9, 10)
+  }
+
+  test("a readable older step is kept until a later one can take its place as the fallback") {
+    play(5)
+    damage(2, 3, 4, 5)
+    StepPersistence.saveNextStep(6, carrying("item 6")) shouldBe Right(())
+    damage(6)
+    StepPersistence.loadLatestStep(testGameId) shouldBe Right(carrying("item 1"))
+
+    StepPersistence.saveNextStep(7, carrying("item 7")) shouldBe Right(())
+    StepPersistence.saveNextStep(8, carrying("item 8")) shouldBe Right(())
+    StepPersistence.listSteps(testGameId) shouldBe List(4, 5, 6, 7, 8)
+  }
+
+  test("steps numbered after the one just saved are not counted or removed") {
+    play(5)
+    StepPersistence.saveStep(9, carrying("item 9")) shouldBe Right(())
+    StepPersistence.saveNextStep(6, carrying("item 6")) shouldBe Right(())
+    StepPersistence.listSteps(testGameId) shouldBe List(2, 3, 4, 5, 6, 9)
+  }
+
+  test("removing old steps touches nothing else in the game's directory, and follows no link out of it") {
+    val outside = Files.createTempDirectory("szork-outside")
+    Files.writeString(outside.resolve("precious.txt"), "keep me")
+    play(1)
+    Files.createSymbolicLink(stepDir(1).resolve("linked"), outside)
+    Files.createSymbolicLink(testGameDir.resolve("step-0000"), outside)
+    val others = List("notes.txt", "step-0002.bak", ".step-0001.new-123", "step-1")
+    others.foreach(name => Files.createDirectory(testGameDir.resolve(name)))
+    (2 to 7).foreach(n => StepPersistence.saveNextStep(n, carrying(s"item $n")) shouldBe Right(()))
+
+    StepPersistence.listSteps(testGameId) shouldBe List(3, 4, 5, 6, 7)
+    (("step-0000" :: others).filterNot(name => Files.exists(testGameDir.resolve(name)))) shouldBe Nil
+    Files.readString(outside.resolve("precious.txt")) shouldBe "keep me"
+    StepPersistence.deleteGame(testGameId) shouldBe Right(())
+    Files.readString(outside.resolve("precious.txt")) shouldBe "keep me"
+    deleteRecursively(outside)
+  }
+
+  test("a step that cannot be removed does not fail the save, and is removed by a later one") {
+    import java.nio.file.attribute.PosixFilePermissions.fromString
+    play(5)
+    Files.setPosixFilePermissions(stepDir(1), fromString("r-xr-xr-x"))
+    StepPersistence.saveNextStep(6, carrying("item 6")) shouldBe Right(())
+    StepPersistence.listSteps(testGameId) shouldBe List(1, 2, 3, 4, 5, 6)
+    StepPersistence.loadLatestStep(testGameId) shouldBe Right(carrying("item 6"))
+
+    Files.setPosixFilePermissions(stepDir(1), fromString("rwxr-xr-x"))
+    StepPersistence.saveNextStep(7, carrying("item 7")) shouldBe Right(())
+    StepPersistence.listSteps(testGameId) shouldBe List(3, 4, 5, 6, 7)
+  }
+
+  test("a save that fails removes nothing") {
+    import java.nio.file.attribute.PosixFilePermissions.fromString
+    play(6)
+    Files.setPosixFilePermissions(testGameDir, fromString("r-xr-xr-x"))
+    try StepPersistence.saveNextStep(7, carrying("item 7")).isLeft shouldBe true
+    finally Files.setPosixFilePermissions(testGameDir, fromString("rwxr-xr-x"))
+    (2 to 6).foreach(n => StepPersistence.loadStep(testGameId, n) shouldBe Right(carrying(s"item $n")))
+  }
+
   test("saves replace files by an atomic rename, leaving no temporary files") {
     def metadata(title: String) = GameMetadata(
       gameId = testGameId,

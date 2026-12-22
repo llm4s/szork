@@ -33,7 +33,7 @@ case class GameMetadata(
   lastPlayed: Long,
   totalPlayTime: Long, // Total play time in milliseconds
   currentStep: Int = 1,
-  totalSteps: Int = 1
+  totalSteps: Int = 1 // The most steps the game has reached; only the last few are kept on disk
 )
 
 object GameMetadataHelper {

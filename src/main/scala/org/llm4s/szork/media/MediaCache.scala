@@ -3,6 +3,7 @@ package org.llm4s.szork.media
 import org.llm4s.szork.error.*
 import org.llm4s.szork.error.ErrorHandling.*
 import org.llm4s.szork.game.IdGenerator
+import org.llm4s.szork.media.Directories.deleteRecursively
 import org.llm4s.szork.persistence.GameDirs
 import java.nio.file.{Files, Path, Paths}
 import java.nio.file.attribute.FileTime
@@ -254,11 +255,6 @@ object MediaCache {
         }
       }
     }
-
-  private def deleteRecursively(path: Path): Unit = {
-    if (Files.isDirectory(path)) Using.resource(Files.list(path))(_.forEach(deleteRecursively))
-    Files.deleteIfExists(path)
-  }
 
   private def hashKey(s: String): String = {
     val md = MessageDigest.getInstance("SHA-1")

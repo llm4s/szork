@@ -15,6 +15,7 @@ import org.llm4s.szork.api._
 import org.llm4s.szork.error.AudioGenerationError
 import org.llm4s.szork.error.ErrorHandling.SzorkResult
 import org.llm4s.szork.game.GameEngine
+import org.llm4s.szork.media.Directories.deleteRecursively
 import org.llm4s.szork.persistence.StepPersistence
 import org.llm4s.szork.spi.{MusicClient, TTSClient}
 import org.llm4s.szork.stubs.{DmAnswers, FakeImageClient, LocalServer, ScriptedDm}
@@ -159,11 +160,6 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     musicPool.shutdownNow()
     speechPool.shutdownNow()
     deleteRecursively(saveRoot)
-  }
-
-  private def deleteRecursively(path: Path): Unit = {
-    if (Files.isDirectory(path)) Files.list(path).iterator().asScala.toList.foreach(deleteRecursively)
-    Files.deleteIfExists(path)
   }
 
   private final class Client(to: Int = port) extends WebSocketClient(new URI(s"ws://127.0.0.1:$to")) {

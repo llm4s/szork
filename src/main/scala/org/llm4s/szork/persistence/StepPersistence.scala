@@ -5,6 +5,7 @@ import org.llm4s.szork.error.ErrorHandling.*
 import ujson.*
 import org.llm4s.szork.game.IdGenerator
 import org.llm4s.szork.media.AtomicFiles
+import org.llm4s.szork.media.Directories.deleteRecursively
 import java.nio.file.{Files, LinkOption, Path, Paths, StandardCopyOption}
 import java.nio.charset.StandardCharsets
 import org.slf4j.{Logger, LoggerFactory}
@@ -268,16 +269,6 @@ object StepPersistence {
         logger.error(s"Failed to delete game $gameId", e)
         Left(PersistenceError(s"Failed to delete game: ${e.getMessage}", Some(e), operation = "delete"))
     }
-
-  /** Delete a directory recursively. A link in it is deleted, not what it leads to. */
-  private def deleteRecursively(path: Path): Unit = {
-    if (Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
-      Using.resource(Files.newDirectoryStream(path)) { stream =>
-        stream.forEach(deleteRecursively)
-      }
-    }
-    Files.delete(path)
-  }
 
   /** List all games. Anything else in the save directory (a folder that is not a game, or a game whose first step is
     * still being saved) is skipped.

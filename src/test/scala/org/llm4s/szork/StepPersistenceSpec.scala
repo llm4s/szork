@@ -9,6 +9,7 @@ import scala.jdk.CollectionConverters._
 import org.llm4s.llmconnect.model.{UserMessage, AssistantMessage}
 import org.llm4s.szork.api.{ArtStyle, GameTheme}
 import org.llm4s.szork.game.{Exit, GameScene, IdGenerator}
+import org.llm4s.szork.media.Directories.deleteRecursively
 import org.llm4s.szork.persistence.{GameMetadata, GameState, StepPersistence}
 
 class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll with BeforeAndAfterEach {
@@ -37,13 +38,6 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
   override def afterEach(): Unit = {
     if (Files.exists(testGameDir)) deleteRecursively(testGameDir)
     super.afterEach()
-  }
-
-  private def deleteRecursively(path: Path): Unit = {
-    if (Files.isDirectory(path)) {
-      Files.list(path).iterator().asScala.foreach(deleteRecursively)
-    }
-    Files.delete(path)
   }
 
   test("saveGameMetadata and loadGameMetadata roundtrip") {

@@ -2,6 +2,7 @@ package org.llm4s.szork.media
 
 import org.llm4s.szork.error.*
 import org.llm4s.szork.error.ErrorHandling.*
+import org.llm4s.szork.game.IdGenerator
 import org.llm4s.szork.persistence.GameDirs
 import java.nio.file.{Files, Path, Paths}
 import java.nio.file.attribute.FileTime
@@ -213,9 +214,13 @@ object MediaCache {
       } catch { case e: Exception => logger.warn(s"Media cache pruning failed: ${e.getMessage}") }
     }
 
+  // Only directories named by a game id: the root may be a folder that holds other things, which pruning must not delete
   private def gameDirs(): List[Path] =
     if (!Files.isDirectory(cacheRoot)) Nil
-    else Using.resource(Files.list(cacheRoot))(_.iterator().asScala.toList).filter(Files.isDirectory(_))
+    else
+      Using
+        .resource(Files.list(cacheRoot))(_.iterator().asScala.toList)
+        .filter(dir => IdGenerator.isValidGameId(dir.getFileName.toString) && Files.isDirectory(dir))
 
   // A file being written (see AtomicFiles) is a dot file ending in .tmp: it is neither media nor evidence of it
   private def isMedia(file: Path): Boolean = {

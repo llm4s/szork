@@ -216,6 +216,9 @@ class SzorkServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
     val theme = ujson.Obj("id" -> "x", "name" -> "X", "prompt" -> longTheme)
     val generated = postJson("/api/game/generate-adventure", ujson.write(ujson.Obj("theme" -> theme)))
     (generated("status").str, generated("message").str) shouldBe ("error", SzorkRoutes.ThemeTooLong)
+    val named = ujson.Obj("id" -> "x", "name" -> longTheme, "prompt" -> "a lighthouse")
+    postJson("/api/game/generate-adventure", ujson.write(ujson.Obj("theme" -> named)))("message").str shouldBe
+      SzorkRoutes.ThemeTooLong
 
     // Refused on its declared length, before the body is read
     val (status, body) = raw(
@@ -320,6 +323,43 @@ class SzorkServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
     deleteJson("/api/adventures/the-lamp-room")("status").str shouldBe "success"
     deleteJson("/api/adventures/the-lamp-room")("status").str shouldBe "error"
     getJson("/api/adventures")("adventures").arr shouldBe empty
+  }
+
+  test("an adventure over the limits is refused without asking the LLM, and is not kept") {
+    import org.llm4s.szork.game.{AdventureGenerator, AdventureOutline, LocationOutline}
+    val room = LocationOutline("lamp_room", "Lamp Room", "A round room of glass.", "The only room")
+    val lamp = AdventureOutline(
+      title = "The Lamp",
+      mainQuest = "Light it",
+      subQuests = Nil,
+      keyLocations = List(room),
+      importantItems = Nil,
+      keyCharacters = Nil,
+      adventureArc = "Up, and light")
+    val theme = ujson.Obj("id" -> "sea", "name" -> "Sea", "prompt" -> "a lighthouse")
+    def keep(outline: ujson.Value, theme: ujson.Value): ujson.Value =
+      postJson("/api/adventures", ujson.write(ujson.Obj("outline" -> outline, "theme" -> theme)))
+    // As long as an outline may be, and one character longer
+    val length = ujson.write(AdventureGenerator.outlineToJson(lamp)).length
+    def outlineOf(chars: Int) =
+      AdventureGenerator.outlineToJson(lamp.copy(adventureArc = lamp.adventureArc + "x" * (chars - length)))
+
+    val calls = themeLLM.calls.size
+    val tooLarge = keep(outlineOf(SzorkConfig.MaxOutlineChars + 1), theme)
+    tooLarge("status").str shouldBe "error"
+    tooLarge("message").str should include("outline is too large")
+    val long = "x" * (SzorkConfig.MaxThemeChars + 1)
+    Seq("name", "prompt").foreach { field =>
+      val refused =
+        keep(AdventureGenerator.outlineToJson(lamp), ujson.Obj.from(theme.obj.toSeq :+ (field -> ujson.Str(long))))
+      withClue(field)((refused("status").str, refused("message").str) shouldBe ("error", SzorkRoutes.ThemeTooLong))
+    }
+    themeLLM.calls.size shouldBe calls
+    getJson("/api/adventures")("adventures").arr shouldBe empty
+
+    val kept = keep(outlineOf(SzorkConfig.MaxOutlineChars), theme)
+    kept("status").str shouldBe "success"
+    deleteJson(s"/api/adventures/${kept("id").str}")("status").str shouldBe "success"
   }
 
   test("saved games are listed, and other folders in the save directory are ignored") {

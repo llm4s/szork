@@ -202,7 +202,9 @@ object SzorkConfig {
   /** The largest recording a voice command may be, decoded: tens of seconds of speech are well under it. */
   val MaxAudioBytes: Int = 10 * 1024 * 1024
 
-  /** The largest adventure outline, as JSON, a new game may bring with it. A designed outline is some tens of KB. */
+  /** The largest adventure outline, as JSON, a new game or an adventure to keep may bring. A designed outline is some
+    * tens of KB.
+    */
   val MaxOutlineChars: Int = 256 * 1024
 
   /** The longest theme description: what the player types to validate a theme or to design an adventure. */

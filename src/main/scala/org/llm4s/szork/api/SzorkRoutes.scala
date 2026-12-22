@@ -101,8 +101,6 @@ final class SzorkRoutes(
       case Left(message) =>
         logger.warn(s"Rejected generate-adventure request: $message")
         ujson.Obj("status" -> "error", "message" -> message)
-      case Right((theme, _)) if theme.exists(_.prompt.length > SzorkConfig.MaxThemeChars) =>
-        ujson.Obj("status" -> "error", "message" -> SzorkRoutes.ThemeTooLong)
       case Right((theme, _)) =>
         generateAdventureFor(theme)
     }
@@ -138,13 +136,13 @@ final class SzorkRoutes(
   @post("/api/adventures")
   def keepAdventure(request: Request): ujson.Value = {
     if (!isJson(request)) return notJson
+    val notAnOutline = "Request must have an \"outline\" that is an adventure outline"
     val kept = for {
       choice <- AdventureRequest.parse(request.text())
-      outline <- Try(ujson.read(request.text())("outline")).toEither
-        .flatMap(AdventureGenerator.parseOutline)
-        .map(AdventureGenerator.withSoundMap)
-        .left
-        .map(_ => "Request must have an \"outline\" that is an adventure outline")
+      json <- Try(ujson.read(request.text())("outline")).toEither.left
+        .map(_ => notAnOutline)
+        .filterOrElse(ujson.write(_).length <= SzorkConfig.MaxOutlineChars, TypedWebSocketServer.OutlineTooLarge)
+      outline <- AdventureGenerator.parseOutline(json).map(AdventureGenerator.withSoundMap).left.map(_ => notAnOutline)
       // The art director briefs each location's picture; without its briefs pictures are drawn from the descriptions
       directed = ArtDirector.direct(outline, tracing, config.reasoningEffort)(using llmClient).getOrElse(outline)
       adventure <- library.keep(directed, choice._1, choice._2).left.map { error =>

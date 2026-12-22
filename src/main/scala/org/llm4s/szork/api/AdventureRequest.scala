@@ -2,7 +2,7 @@ package org.llm4s.szork.api
 
 import scala.util.Try
 
-/** The body of a generate-adventure request: an optional theme and art style. */
+/** The optional theme and art style in the body of a request to design an adventure or to keep one. */
 object AdventureRequest {
 
   /** The theme and art style in `body`, or a message saying why it is not a valid request. */
@@ -16,6 +16,11 @@ object AdventureRequest {
         ArtStyle(id = s("id").str, name = s("name").str)
       }
       (theme, artStyle)
-    }.toEither.left.map(_ =>
-      "Request must be a JSON object with optional \"theme\" {id, name, prompt} and \"artStyle\" {id, name}")
+    }.toEither.left
+      .map(_ => "Request must be a JSON object with optional \"theme\" {id, name, prompt} and \"artStyle\" {id, name}")
+      .filterOrElse(
+        { case (theme, _) =>
+          theme.forall(t => Seq(t.id, t.name, t.prompt).forall(_.length <= SzorkConfig.MaxThemeChars))
+        },
+        SzorkRoutes.ThemeTooLong)
 }

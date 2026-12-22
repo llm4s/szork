@@ -740,6 +740,9 @@ object TypedWebSocketServer {
     "Too many commands",
     Some("The Dungeon Master is still answering your earlier commands. Wait for an answer, then send it again."))
 
+  val OutlineTooLarge: String =
+    s"The adventure outline is too large: at most ${SzorkConfig.MaxOutlineChars / 1024} KB of JSON."
+
   private def tooLongCommand: ErrorMessage =
     ErrorMessage("Command too long", Some(s"A command can be at most ${SzorkConfig.MaxCommandChars} characters."))
 
@@ -759,10 +762,7 @@ object TypedWebSocketServer {
       case request: NewGameRequest if (request.theme ++ request.themeName).exists(_.length > MaxThemeChars) =>
         Some(ErrorMessage("Failed to start game", Some(s"The theme can be at most $MaxThemeChars characters.")))
       case request: NewGameRequest if request.adventureOutline.exists(ujson.write(_).length > MaxOutlineChars) =>
-        Some(
-          ErrorMessage(
-            "Failed to start game",
-            Some(s"The adventure outline is too large: at most ${MaxOutlineChars / 1024} KB of JSON.")))
+        Some(ErrorMessage("Failed to start game", Some(OutlineTooLarge)))
       case _ => None
     }
   }

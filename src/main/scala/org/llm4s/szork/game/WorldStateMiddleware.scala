@@ -1,6 +1,6 @@
 package org.llm4s.szork.game
 
-import org.llm4s.agent.graph.middleware.{AgentMiddleware, MiddlewareId, ModelContext, PromptSection}
+import org.llm4s.agent.graph.middleware.{AgentMiddleware, BoundaryResult, MiddlewareId, ModelContext, PromptSection}
 import org.llm4s.types.Result
 
 /** Puts the game's current state into every model call of the Dungeon Master, as an llm4s prompt section: the player's
@@ -11,19 +11,30 @@ import org.llm4s.types.Result
   * request only: a section is never stored in the thread, so it does not accumulate in the history or in saves, and the
   * context window (which prunes only the conversation after the system prompt) never drops it. The section is rendered
   * afresh for each call from this game's [[WorldState]] and [[PlayerInventory]], so a call made after a tool changed
-  * them in the same turn sees the change, and the model rarely needs the read tools.
+  * them in the same turn sees the change, and the model rarely needs the read tools. What the turn added to the
+  * inventory is named as new, or a model may take it for something the player already had.
   *
   * The section is not `cacheable`: llm4s places it after the static system prompt and the cacheable sections (the
   * subagents and the output format), so the prefix a provider caches - the tools and those - stays the same from call
   * to call. Only what follows it, the conversation, is cached no further than this section is unchanged.
   */
 final class WorldStateMiddleware(world: WorldState, inventory: PlayerInventory) extends AgentMiddleware {
+  // What the player carried when the turn started
+  @volatile private var carriedBefore: List[String] = Nil
+
   val id: MiddlewareId = MiddlewareId(WorldStateMiddleware.Id)
+
+  override def beforeAgent(input: String, context: ModelContext): Result[BoundaryResult] = {
+    carriedBefore = inventory.list
+    Right(BoundaryResult(input))
+  }
 
   override def promptSections(context: ModelContext): Result[Vector[PromptSection]] =
     Right(
       Vector(
-        PromptSection(WorldStateMiddleware.SectionId, WorldStateMiddleware.render(world.snapshot, inventory.list))))
+        PromptSection(
+          WorldStateMiddleware.SectionId,
+          WorldStateMiddleware.render(world.snapshot, inventory.list, carriedBefore.toSet))))
 }
 
 object WorldStateMiddleware {
@@ -52,8 +63,8 @@ object WorldStateMiddleware {
   private val MaxQuests = 8
   private val MaxNotes = 2
 
-  /** The section's text for `world` and the carried `items`. */
-  def render(world: WorldSnapshot, items: List[String]): String = {
+  /** The section's text for `world` and the carried `items`, of which the player had `before` when the turn started. */
+  def render(world: WorldSnapshot, items: List[String], before: Set[String]): String = {
     val here = world.location(None)
     val location = here match {
       case None =>
@@ -98,6 +109,13 @@ object WorldStateMiddleware {
           "Inventory: " + capped(items, MaxItems, "items", "list_inventory")
             .map(_.fold(identity, identity))
             .mkString(", "))
+    val added = items.filterNot(before).take(MaxItems)
+    val gained =
+      if (added.isEmpty) Nil
+      else
+        List(
+          s"Added to the inventory during this turn: ${added.mkString(", ")}. The player did not have it before this " +
+            "command: tell how they get it, never that they already have it.")
     // quests still to do, the ones under way first: one not yet started is listed so that the Dungeon Master can
     // tell when the player starts or finishes it
     val open = world.quests.filter(_.status == QuestStatus.Active) ++
@@ -114,7 +132,7 @@ object WorldStateMiddleware {
       Heading,
       "The game's state as of this model call, including every change your tool calls have made this turn. Trust " +
         "it over older turns of the conversation."
-    ) ++ location ++ carried ++ quests).mkString("\n")
+    ) ++ location ++ carried ++ gained ++ quests).mkString("\n")
     if (text.length <= MaxChars) text
     else text.take(MaxChars - 80) + "\n... (cut short; the read tools give the rest)"
   }

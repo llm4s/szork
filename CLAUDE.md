@@ -83,9 +83,10 @@ client input (`MaxCommandChars`, `MaxAudioBytes`, `MaxThemeChars`, `MaxOutlineCh
 **websocket/TypedWebSocketServer.scala** - All gameplay. Each `GameSession` runs its work one task at a time on its own
 `SerialExecutor`; sessions survive reconnects (`resumeSession`; `sessionResumed` says `turnInProgress`) and expire when
 idle. A session that ends (expired, or its game deleted - its player gets `gameDeleted`) drops the work still queued on
-it. A command beyond `MaxPendingTurns` running or waiting is refused. Pictures and music are made on their own pools and
-reported with `imageReady`/`musicReady` or `mediaFailed`; an answer's speech is made on a pool of its own too and sent
-as `narrationReady`, unless a newer answer has overtaken it (then it is not made, if it has not been started; one that
+it. A game being deleted (once its turn in progress is done) is not listed and cannot be loaded. A command beyond
+`MaxPendingTurns` running or waiting is refused. Pictures and music are made on their own pools and reported with
+`imageReady`/`musicReady` or `mediaFailed`; an answer's speech is made on a pool of its own too and sent as
+`narrationReady`, unless a newer answer has overtaken it (then it is not made, if it has not been started; one that
 fails is only logged). None of them holds up the answer, its save or the next command. A save that fails is told to the
 player with `saveFailed` (once, until a save succeeds); a new game whose first save failed is created by the next turn's
 save, while a game whose files have gone since (it was deleted) is never written again. Refuses browser origins outside

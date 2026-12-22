@@ -258,22 +258,22 @@ export default defineComponent({
     };
 
     const deleteGame = async () => {
-      // The dialog may be closed (clearing gameToDelete) while the request is on its way
-      const gameId = gameToDelete.value?.gameId;
-      if (!gameId) return;
+      const index = savedGames.value.findIndex((g) => g.gameId === gameToDelete.value?.gameId);
+      if (index < 0) return;
+      // The answer can take minutes, as a turn in progress is finished first: the game is off the list until then
+      const [game] = savedGames.value.splice(index, 1);
+      deleteDialog.value = false;
 
       try {
-        const response = await axios.delete<DeleteGameResponse>(`/api/game/${encodeURIComponent(gameId)}`);
+        const response = await axios.delete<DeleteGameResponse>(`/api/game/${encodeURIComponent(game.gameId)}`);
         // Pending: a turn is still running, and the server deletes the game when it ends
         if (response.data.status !== "success" && response.data.status !== "pending") {
           throw new Error(response.data.error);
         }
-        savedGames.value = savedGames.value.filter((g) => g.gameId !== gameId);
-        deleteDialog.value = false;
-        gameToDelete.value = null;
       } catch (error) {
         console.error("Error deleting game:", error);
-        showError("Failed to delete the game. Please try again.");
+        savedGames.value.splice(index, 0, game);
+        showError(`Failed to delete "${game.title}". Please try again.`);
       }
     };
 

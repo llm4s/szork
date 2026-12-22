@@ -76,7 +76,7 @@ final class SzorkRoutes(
 
   @get("/api/games")
   def listSavedGames(): ujson.Value = {
-    val gamesJson = StepPersistence.listGames().map { metadata =>
+    val gamesJson = StepPersistence.listGames().filterNot(game => wsServer.isBeingDeleted(game.gameId)).map { metadata =>
       ujson.Obj(
         "gameId" -> metadata.gameId,
         "title" -> metadata.adventureTitle,

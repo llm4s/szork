@@ -388,7 +388,8 @@ class SzorkServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
     c.close()
   }
 
-  test("deleting a game whose turn outlasts the wait answers that the deletion is pending, then deletes it") {
+  test(
+    "deleting a game whose turn outlasts the wait answers that the deletion is pending, then deletes it; meanwhile it is not listed or loaded") {
     turnGate = new java.util.concurrent.CountDownLatch(1)
     turnWaiting = new java.util.concurrent.CountDownLatch(1)
     val c = connect()
@@ -400,6 +401,13 @@ class SzorkServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
     answer("status").str shouldBe "pending"
     answer("message").str shouldBe SzorkRoutes.DeletePending
     StepPersistence.gameExists(gameId) shouldBe true // the turn is still running
+    getJson("/api/games")("games").arr.map(_("gameId").str) should not contain gameId
+    val other = connect()
+    other.sendJson("type" -> "loadGame", "gameId" -> gameId)
+    val refused = other.await("error")("data")
+    refused("error").str shouldBe "Failed to load game"
+    refused("details").str shouldBe "This game is being deleted."
+    other.close()
 
     turnGate.countDown()
     val gameDir = saveRoot.resolve("saves").resolve(gameId)

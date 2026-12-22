@@ -171,6 +171,41 @@ describe("GameSelection", () => {
     vi.unstubAllGlobals();
   });
 
+  it("leaves the dialog alone when a delete is answered after it was opened for another game", async () => {
+    vi.stubGlobal("visualViewport", new EventTarget());
+    const games = [game("g1", "The Lost Mine"), game("g2", "The Deep"), game("g3", "The Tower")];
+    const wrapper = await mountSelection(games);
+    const vm = wrapper.vm as unknown as {
+      confirmDelete: (g: SavedGameSummary) => void;
+      deleteGame: () => Promise<void>;
+      deleteDialog: boolean;
+      gameToDelete: SavedGameSummary | null;
+      errorMessage: string;
+    };
+    const titles = () => wrapper.findAll(".game-card .game-title").map((t) => t.text());
+
+    let fail: (e: Error) => void = () => {};
+    vi.mocked(axios.delete).mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    vm.confirmDelete(games[1]);
+    const deletion = vm.deleteGame();
+    await flushPromises();
+    // Gone at once, so it cannot be deleted twice or played meanwhile; a second click on Delete does nothing
+    expect(vm.deleteDialog).toBe(false);
+    expect(titles()).toEqual(["The Lost Mine", "The Tower"]);
+    await vm.deleteGame();
+    expect(axios.delete).toHaveBeenCalledTimes(1);
+
+    vm.confirmDelete(games[0]);
+    fail(new Error("Network Error"));
+    await deletion;
+    await flushPromises();
+    expect(vm.deleteDialog).toBe(true);
+    expect(vm.gameToDelete?.gameId).toBe("g1");
+    expect(vm.errorMessage).toContain("The Deep");
+    expect(titles()).toEqual(["The Lost Mine", "The Deep", "The Tower"]);
+    vi.unstubAllGlobals();
+  });
+
   it("asks to start a new game", async () => {
     const wrapper = await mountSelection([]);
     await wrapper.find(".new-game-button").trigger("click");

@@ -100,6 +100,8 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
   // A second server, whose sessions expire as soon as they have no connection, and whose games can be held: a game of
   // the theme "slow" waits for `startGate` before its engine is made, and the command "wait here" waits for `turnGate`
   @volatile private var startGate = new CountDownLatch(0)
+  // Counted down when a "slow" game reaches that gate
+  @volatile private var startWaiting = new CountDownLatch(1)
   @volatile private var turnGate = new CountDownLatch(0)
   // Counted down when a "wait here" turn reaches the gate (the scripted client's call log is locked while it waits)
   @volatile private var turnWaiting = new CountDownLatch(1)
@@ -115,7 +117,10 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     sessionManager = gatedSessions,
     capabilities = Capabilities(tts = false, stt = false, image = false, music = false),
     engineFactory = (sessionId, theme, artStyle, outline, _) => {
-      if (theme.contains("slow")) startGate.await(30, TimeUnit.SECONDS)
+      if (theme.exists(_.contains("slow"))) {
+        startWaiting.countDown()
+        startGate.await(30, TimeUnit.SECONDS)
+      }
       val llm = ScriptedDm { case ScriptedDm.Command("wait here") =>
         turnWaiting.countDown()
         turnGate.await(30, TimeUnit.SECONDS)
@@ -358,6 +363,40 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     Thread.sleep(300)
     llm.calls.flatMap(call => ScriptedDm.Command.unapply(call.conversation)) should not contain "look"
     Files.exists(saveRoot.resolve(gameId)) shouldBe false
+    c.close()
+  }
+
+  test("a load that began before its game was deleted does not start a session for it") {
+    val c = connect(gatedPort)
+    c.sendJson("type" -> "newGame", "theme" -> "slow")
+    val gameId = c.await("gameStarted")("data")("gameId").str
+    Await.result(gatedServer.endGame(gameId)(()), 10.seconds) // once it is saved
+    startGate = new CountDownLatch(1)
+    startWaiting = new CountDownLatch(1)
+    loadGame(c, gameId)
+    startWaiting.await(5, TimeUnit.SECONDS) shouldBe true // the save is read, and the engine is being made
+
+    Await.result(gatedServer.deleteGame(gameId)(StepPersistence.deleteGame(gameId)), 10.seconds) shouldBe Right(())
+    startGate.countDown()
+    c.await("error")("data")("error").str shouldBe "Failed to load game"
+    gatedSessions.sessionForGame(gameId) shouldBe None
+    c.close()
+  }
+
+  test("a game whose deletion failed can be loaded again") {
+    val c = connect()
+    val (_, gameId) = startGame(c)
+    val gate = new CountDownLatch(1)
+    val deletion = server.deleteGame(gameId) {
+      gate.await(30, TimeUnit.SECONDS)
+      throw new java.io.IOException("disk trouble")
+    }
+    loadGame(c, gameId)
+    c.await("error")("data")("details").str shouldBe "This game is being deleted."
+    gate.countDown()
+    Await.ready(deletion, 10.seconds)
+    loadGame(c, gameId)
+    c.await("gameLoaded")("data")("gameId").str shouldBe gameId
     c.close()
   }
 

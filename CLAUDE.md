@@ -173,7 +173,9 @@ Master's answer gives `imageUpdate`; music is the mood's one track, made once (g
 picture at the same time share one generation). `docs/ADVENTURES.md` describes it all.
 
 **persistence/** - Step-based saves under `szork-saves/<game-id>/step-NNNN/`; `GameDirs` validates game ids before they
-reach the filesystem; a step is written whole into a new directory, and a game loads from its highest readable step.
+reach the filesystem; a step is the whole `GameState` in one `state.json`, written whole into a new directory, and a
+game loads from its highest readable step; `game.json` beside the steps is the game's entry in the list and names its
+latest step.
 **media/** - image, music, speech and the media cache; `SceneImages` builds the server's one llm4s image client (traced
 with the Dungeon Master) and the cached `ImageClient` over it; speech clients come from llm4s's
 `SpeechProviderSelector` (the transcriber is told `SZORK_STT_LANGUAGE`, `en` unless set, rather than guessing); `MusicGeneration` is plain HTTP to Replicate (llm4s has no music API).

@@ -244,7 +244,7 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
   }
 
   private def savedPlayTime(gameId: String): Long =
-    StepPersistence.loadLatestStep(gameId).toOption.get.gameState.totalPlayTime
+    StepPersistence.loadLatestStep(gameId).toOption.get.totalPlayTime
 
   test("a game is listed with the play time its state has, which carries on when it is loaded") {
     val c = connect()
@@ -489,6 +489,29 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     c.await("streamComplete")
     typesSoFar(c) should not contain "narrationReady"
     spoken.isEmpty shouldBe true
+    c.close()
+  }
+
+  test("a step is loaded from its state.json alone: other files in its directory do not matter") {
+    val c = connect()
+    val (_, gameId) = startGame(c)
+    c.sendJson("type" -> "streamCommand", "command" -> "go north")
+    val lastIndex = c.await("streamComplete")("data")("messageIndex").num
+    Await.result(server.endGame(gameId)(()), 10.seconds) // once the turn is saved
+    val step = saveRoot.resolve(gameId).resolve("step-0002")
+    Files.writeString(step.resolve("leftover.json"), "")
+    Files
+      .list(step)
+      .iterator()
+      .asScala
+      .toList
+      .filterNot(_.getFileName.toString == "state.json")
+      .foreach(Files.writeString(_, "{ damaged"))
+
+    loadGame(c, gameId)
+    val loaded = c.await("gameLoaded")("data")
+    loaded("messageIndex").num shouldBe lastIndex
+    loaded("currentScene")("locationName").str shouldBe "Small Hall"
     c.close()
   }
 

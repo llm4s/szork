@@ -50,9 +50,10 @@ final class SzorkApp(
         t
       })
   }
-  // Session work (turns, saves) runs here, one task at a time per session, and so does narration, which takes seconds and
-  // would come too late behind pictures; other media has its own pools so slow providers cannot hold up turns. Music has a pool of its own because each job blocks for up
-  // to ~30s while it polls Replicate, which would otherwise hold up images.
+  // Session work (turns, saves) runs here, one task at a time per session, and so does narration, which takes seconds
+  // and would come too late behind pictures. Other media has its own pools, so slow providers cannot hold up turns.
+  // Music has a pool of its own because each job blocks for up to ~30s while it polls Replicate, which would otherwise
+  // hold up images.
   private val workPool = daemonPool("szork-work", 16)
   private val mediaPool = daemonPool("szork-media", 4)
   private val musicPool = daemonPool("szork-music", 4)

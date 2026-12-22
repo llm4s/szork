@@ -42,9 +42,6 @@ private[game] final class DmConversation(
     */
   def history: Vector[Message] = messages
 
-  /** The messages the last completed turn added: its command, tool calls and results, and answer. */
-  def lastTurnMessages: Vector[Message] = messages.drop(lastTurnStart)
-
   /** The model calls, tokens and time the last completed turn took. */
   def lastTurnUsage: Option[GameEngine.TurnUsage] = lastUsage
 

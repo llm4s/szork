@@ -218,7 +218,5 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
     restored.imageUpdateLastTurn shouldBe None
     restored.popValidationIssues() shouldBe None
     restored.lastTurnUsage shouldBe None
-    // the saved turn with its tool call was played by another engine: this one has no last turn to record
-    restored.createStepData("game-1", None, None, None, "", None, 0L).toolCalls shouldBe Nil
   }
 }

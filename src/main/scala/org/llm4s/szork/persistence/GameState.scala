@@ -35,3 +35,35 @@ case class GameMetadata(
   currentStep: Int = 1,
   totalSteps: Int = 1
 )
+
+object GameMetadataHelper {
+
+  /** Create initial metadata for a new game. */
+  def initial(
+    gameId: String,
+    adventureTitle: String,
+    theme: String,
+    artStyle: String,
+    createdAt: Long
+  ): GameMetadata = GameMetadata(
+    gameId = gameId,
+    theme = theme,
+    artStyle = artStyle,
+    adventureTitle = adventureTitle,
+    createdAt = createdAt,
+    lastSaved = createdAt,
+    lastPlayed = createdAt,
+    totalPlayTime = 0,
+    currentStep = 1,
+    totalSteps = 1
+  )
+
+  /** `metadata` once `step` is saved: the game's latest step, and its play time as `state` has it. */
+  def afterStep(metadata: GameMetadata, step: Int, state: GameState): GameMetadata = metadata.copy(
+    lastSaved = System.currentTimeMillis(),
+    lastPlayed = System.currentTimeMillis(),
+    currentStep = step,
+    totalSteps = math.max(metadata.totalSteps, step),
+    totalPlayTime = state.totalPlayTime
+  )
+}

@@ -138,15 +138,4 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
     engine.narrate("Hello")
     voices shouldBe List("onyx")
   }
-
-  test("step data records only the tool calls of the latest turn") {
-    val engine = GameEngine.create(takingLLM(), sessionId = "steps")
-    engine.initialize().isRight shouldBe true
-    engine.processCommand("take lamp").isRight shouldBe true
-    engine.createStepData("g", None, None, Some("take lamp"), "", None, 0).toolCalls.map(_.name) shouldBe List(
-      "add_inventory_item")
-
-    engine.processCommand("look").isRight shouldBe true
-    engine.createStepData("g", None, None, Some("look"), "", None, 0).toolCalls shouldBe empty
-  }
 }

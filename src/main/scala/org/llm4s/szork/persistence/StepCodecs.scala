@@ -33,61 +33,6 @@ object GameMetadataCodec {
   )
 }
 
-object StepMetadataCodec {
-  def toJson(metadata: StepMetadata): Value = ujson.Obj(
-    "gameId" -> ujson.Str(metadata.gameId),
-    "stepNumber" -> ujson.Num(metadata.stepNumber),
-    "timestamp" -> ujson.Num(metadata.timestamp.toDouble),
-    "userCommand" -> metadata.userCommand.map(ujson.Str(_)).getOrElse(ujson.Null),
-    "responseLength" -> ujson.Num(metadata.responseLength),
-    "toolCallCount" -> ujson.Num(metadata.toolCallCount),
-    "messageCount" -> ujson.Num(metadata.messageCount),
-    "success" -> ujson.Bool(metadata.success),
-    "error" -> metadata.error.map(ujson.Str(_)).getOrElse(ujson.Null),
-    "executionTimeMs" -> ujson.Num(metadata.executionTimeMs.toDouble)
-  )
-
-  def fromJson(json: Value): StepMetadata = StepMetadata(
-    gameId = json("gameId").str,
-    stepNumber = json("stepNumber").num.toInt,
-    timestamp = json("timestamp").num.toLong,
-    userCommand = json.obj.get("userCommand").flatMap {
-      case Null => None
-      case s => Some(s.str)
-    },
-    responseLength = json("responseLength").num.toInt,
-    toolCallCount = json("toolCallCount").num.toInt,
-    messageCount = json("messageCount").num.toInt,
-    success = json("success").bool,
-    error = json.obj.get("error").flatMap {
-      case Null => None
-      case s => Some(s.str)
-    },
-    executionTimeMs = json.obj.get("executionTimeMs").map(_.num.toLong).getOrElse(0L)
-  )
-}
-
-object ToolCallCodec {
-  def toJson(toolCall: ToolCallInfo): Value = ujson.Obj(
-    "id" -> ujson.Str(toolCall.id),
-    "name" -> ujson.Str(toolCall.name),
-    "arguments" -> toolCall.arguments,
-    "result" -> toolCall.result.map(ujson.Str(_)).getOrElse(ujson.Null),
-    "timestamp" -> ujson.Num(toolCall.timestamp.toDouble)
-  )
-
-  def fromJson(json: Value): ToolCallInfo = ToolCallInfo(
-    id = json("id").str,
-    name = json("name").str,
-    arguments = json("arguments"),
-    result = json.obj.get("result").flatMap {
-      case Null => None
-      case s => Some(s.str)
-    },
-    timestamp = json("timestamp").num.toLong
-  )
-}
-
 object MessageCodec {
   def toJson(message: Message): Value = message match {
     case user: UserMessage =>

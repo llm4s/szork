@@ -9,7 +9,7 @@ import scala.jdk.CollectionConverters._
 import org.llm4s.llmconnect.model.{UserMessage, AssistantMessage}
 import org.llm4s.szork.api.{ArtStyle, GameTheme}
 import org.llm4s.szork.game.{Exit, GameScene, IdGenerator}
-import org.llm4s.szork.persistence.{GameMetadata, GameState, SceneResponse, StepData, StepMetadata, StepPersistence}
+import org.llm4s.szork.persistence.{GameMetadata, GameState, StepPersistence}
 
 class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll with BeforeAndAfterEach {
 
@@ -123,28 +123,8 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
       )
     )
 
-    val stepData = StepData(
-      metadata = StepMetadata(
-        gameId = testGameId,
-        stepNumber = 1,
-        timestamp = System.currentTimeMillis(),
-        userCommand = None,
-        responseLength = 100,
-        toolCallCount = 0,
-        messageCount = 2,
-        success = true,
-        executionTimeMs = 1000L
-      ),
-      gameState = gameState,
-      userCommand = None,
-      narrationText = "You find yourself at the beginning.",
-      response = Some(SceneResponse(gameState.currentScene.get)),
-      toolCalls = List(),
-      outline = None
-    )
-
     // Save step
-    val saveResult = StepPersistence.saveStep(stepData)
+    val saveResult = StepPersistence.saveStep(1, gameState)
     saveResult shouldBe a[Right[?, ?]]
 
     // Load step
@@ -152,14 +132,7 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     loadResult shouldBe a[Right[?, ?]]
 
     val loaded = loadResult.getOrElse(fail("Failed to load step"))
-    loaded.metadata.gameId shouldBe testGameId
-    loaded.metadata.stepNumber shouldBe 1
-    loaded.metadata.success shouldBe true
-    loaded.gameState.gameId shouldBe testGameId
-    loaded.gameState.inventory should contain("torch")
-    loaded.narrationText shouldBe "You find yourself at the beginning."
-    loaded.gameState.agentMessages should have size 2
-    loaded.gameState.agentMessages.head.content shouldBe "Start adventure"
+    loaded shouldBe gameState
   }
 
   test("loadLatestStep loads most recent step") {
@@ -186,7 +159,7 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
       adventureOutline = None,
       currentScene = None,
       visitedLocations = Set(),
-      inventory = List(),
+      inventory = List("lamp"),
       createdAt = System.currentTimeMillis(),
       lastSaved = System.currentTimeMillis(),
       lastPlayed = System.currentTimeMillis(),
@@ -195,35 +168,14 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
       agentMessages = List()
     )
 
-    val stepData = StepData(
-      metadata = StepMetadata(
-        gameId = testGameId,
-        stepNumber = 3,
-        timestamp = System.currentTimeMillis(),
-        userCommand = Some("go north"),
-        responseLength = 50,
-        toolCallCount = 0,
-        messageCount = 1,
-        success = true,
-        executionTimeMs = 500L
-      ),
-      gameState = gameState,
-      userCommand = Some("go north"),
-      narrationText = "You go north.",
-      response = None,
-      toolCalls = List(),
-      outline = None
-    )
-
-    StepPersistence.saveStep(stepData)
+    StepPersistence.saveStep(3, gameState)
 
     // Load latest step
     val loadResult = StepPersistence.loadLatestStep(testGameId)
     loadResult shouldBe a[Right[?, ?]]
 
     val loaded = loadResult.getOrElse(fail("Failed to load latest step"))
-    loaded.metadata.stepNumber shouldBe 3
-    loaded.userCommand shouldBe Some("go north")
+    loaded.inventory shouldBe List("lamp")
   }
 
   test("listSteps returns sorted step numbers") {
@@ -260,28 +212,8 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     )
 
     // Save steps 1, 2, and 3
-    for (stepNum <- List(1, 3, 2)) { // Save out of order
-      val stepData = StepData(
-        metadata = StepMetadata(
-          gameId = testGameId,
-          stepNumber = stepNum,
-          timestamp = System.currentTimeMillis(),
-          userCommand = None,
-          responseLength = 10,
-          toolCallCount = 0,
-          messageCount = 1,
-          success = true,
-          executionTimeMs = 100L
-        ),
-        gameState = gameState,
-        userCommand = None,
-        narrationText = s"Step $stepNum",
-        response = None,
-        toolCalls = List(),
-        outline = None
-      )
-      StepPersistence.saveStep(stepData)
-    }
+    for (stepNum <- List(1, 3, 2)) // Save out of order
+      StepPersistence.saveStep(stepNum, gameState)
 
     // List steps
     val steps = StepPersistence.listSteps(testGameId)
@@ -339,26 +271,7 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
       agentMessages = List()
     )
 
-    val stepData = StepData(
-      metadata = StepMetadata(
-        gameId = testGameId,
-        stepNumber = 1,
-        timestamp = System.currentTimeMillis(),
-        userCommand = None,
-        responseLength = 10,
-        toolCallCount = 0,
-        messageCount = 1,
-        success = true,
-        executionTimeMs = 100L
-      ),
-      gameState = gameState,
-      userCommand = None,
-      narrationText = "Test",
-      response = None,
-      toolCalls = List(),
-      outline = None
-    )
-    StepPersistence.saveStep(stepData)
+    StepPersistence.saveStep(1, gameState)
 
     // Verify game exists
     StepPersistence.gameExists(testGameId) shouldBe true
@@ -419,49 +332,40 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     StepPersistence.deleteGame(gameId2)
   }
 
-  /** A step of the test game with nothing but `narration` in it. */
-  private def step(number: Int, narration: String, command: Option[String] = None, toolCalls: Boolean = false) =
-    StepData(
-      metadata = StepMetadata(testGameId, number, 1L, command, narration.length, 0, 0, success = true),
-      gameState = GameState(testGameId, None, None, None, None, Set(), List(), 1L, 1L, 1L, 0L),
-      userCommand = command,
-      narrationText = narration,
-      response = None,
-      toolCalls =
-        if (toolCalls) List(org.llm4s.szork.persistence.ToolCallInfo("t1", "look", ujson.Obj(), None, 1L)) else Nil
-    )
+  /** A state of the test game, told from others by what the player carries. */
+  private def carrying(item: String) =
+    GameState(testGameId, None, None, None, None, Set(), List(item), 1L, 1L, 1L, 0L)
 
   private def gameMetadata(step: Int) =
     GameMetadata(testGameId, "fantasy", "pixel", "Test", 1L, 1L, 1L, 0L, currentStep = step, totalSteps = step)
 
   test("a later step of a game that was deleted is not saved, and writes nothing") {
-    StepPersistence.saveNewGame(step(1, "Start"), gameMetadata(1)) shouldBe Right(())
+    StepPersistence.saveNewGame(1, carrying("nothing"), gameMetadata(1)) shouldBe Right(())
     StepPersistence.deleteGame(testGameId) shouldBe Right(())
 
-    StepPersistence.saveNextStep(step(2, "Later", Some("look"))).isLeft shouldBe true
+    StepPersistence.saveNextStep(2, carrying("lamp")).isLeft shouldBe true
     Files.exists(testGameDir) shouldBe false
   }
 
   test("a step saved again keeps nothing of the earlier save") {
-    StepPersistence.saveStep(step(2, "First try", Some("look"), toolCalls = true)) shouldBe Right(())
-    StepPersistence.saveStep(step(2, "Second try")) shouldBe Right(())
+    StepPersistence.saveStep(2, carrying("lamp")) shouldBe Right(())
+    Files.writeString(testGameDir.resolve("step-0002").resolve("leftover.txt"), "")
+    StepPersistence.saveStep(2, carrying("rope")) shouldBe Right(())
 
     val stepDir = testGameDir.resolve("step-0002")
-    Files.list(stepDir).iterator().asScala.map(_.getFileName.toString).toList.sorted shouldBe
-      List("metadata.json", "response.txt", "state.json")
-    val loaded = StepPersistence.loadStep(testGameId, 2).toOption.get
-    (loaded.narrationText, loaded.userCommand, loaded.toolCalls) shouldBe ("Second try", None, Nil)
+    Files.list(stepDir).iterator().asScala.map(_.getFileName.toString).toList shouldBe List("state.json")
+    StepPersistence.loadStep(testGameId, 2) shouldBe Right(carrying("rope"))
     // nothing but the step is left in the game's directory
     Files.list(testGameDir).iterator().asScala.map(_.getFileName.toString).toList shouldBe List("step-0002")
   }
 
   test("a game whose latest step cannot be read loads from the highest step that can") {
-    StepPersistence.saveNewGame(step(1, "Start"), gameMetadata(1)) shouldBe Right(())
-    StepPersistence.saveNextStep(step(2, "Second", Some("look"))) shouldBe Right(())
-    StepPersistence.saveNextStep(step(3, "Third", Some("look"))) shouldBe Right(())
+    StepPersistence.saveNewGame(1, carrying("nothing"), gameMetadata(1)) shouldBe Right(())
+    StepPersistence.saveNextStep(2, carrying("lamp")) shouldBe Right(())
+    StepPersistence.saveNextStep(3, carrying("rope")) shouldBe Right(())
     Files.writeString(testGameDir.resolve("step-0003").resolve("state.json"), "{ truncated")
 
-    StepPersistence.loadLatestStep(testGameId).map(_.narrationText) shouldBe Right("Second")
+    StepPersistence.loadLatestStep(testGameId) shouldBe Right(carrying("lamp"))
 
     Files.writeString(testGameDir.resolve("step-0002").resolve("state.json"), "")
     Files.writeString(testGameDir.resolve("step-0001").resolve("state.json"), "")

@@ -368,7 +368,7 @@ class TypedWebSocketServer(
             )
           )
           startMedia(session, turn, text)
-          if (features.autoSave) saveInitialStep(session, text, outline)
+          if (features.autoSave) saveInitialStep(session, outline)
 
         case Left(error) =>
           logger.warn(s"[${session.id}] Failed to start game: ${error.message}")
@@ -395,7 +395,7 @@ class TypedWebSocketServer(
 
   /** Loads a game that has no session from its save, and plays it in a new session. */
   private def loadSavedGame(conn: WebSocket, request: LoadGameRequest): Unit =
-    StepPersistence.loadLatestStep(request.gameId).map(_.gameState) match {
+    StepPersistence.loadLatestStep(request.gameId) match {
       case Left(error) =>
         logger.warn(s"Failed to load game ${request.gameId}: ${error.message}")
         send(conn, ErrorMessage("Failed to load game", Some(error.userMessage)))
@@ -519,7 +519,7 @@ class TypedWebSocketServer(
           )
         )
         sendEndingReached(session, endedBefore, turn.messageIndex)
-        afterTurn(session, turn, request.command, response, duration)
+        afterTurn(session, turn, response)
       case Left(error) =>
         logger.warn(s"[${session.id}] Command failed: ${error.message}")
         sendTo(session, ErrorMessage("Command failed", Some(error.userMessage)))
@@ -590,29 +590,12 @@ class TypedWebSocketServer(
   /** After a turn's response is sent: report validation issues, start its media, and save it. A refused command changed
     * nothing, so it is not saved.
     */
-  private def afterTurn(
-    session: GameSession,
-    turn: TurnMedia,
-    command: String,
-    response: GameResponse,
-    durationMs: Long): Unit = {
+  private def afterTurn(session: GameSession, turn: TurnMedia, response: GameResponse): Unit = {
     session.engine.popValidationIssues().foreach { issues =>
       logger.warn(s"[${session.id}] Response issues: ${issues.mkString("; ")}")
     }
     startMedia(session, turn, response.text)
-    if (session.features.autoSave && !response.refused) {
-      session.engine.incrementStepNumber()
-      val stepData = session.engine.createStepData(
-        gameId = session.gameId,
-        gameTheme = session.theme,
-        gameArtStyle = session.artStyle,
-        userCommand = Some(command),
-        narrationText = response.text,
-        response = Some(response),
-        executionTimeMs = durationMs
-      )
-      saveStep(session, stepData)
-    }
+    if (session.features.autoSave && !response.refused) saveStep(session, session.engine.incrementStepNumber())
   }
 
   // ============= Media =============
@@ -668,7 +651,7 @@ class TypedWebSocketServer(
 
   // ============= Persistence =============
 
-  private def saveInitialStep(session: GameSession, text: String, outline: Option[AdventureOutline]): Unit = {
+  private def saveInitialStep(session: GameSession, outline: Option[AdventureOutline]): Unit = {
     session.unsavedGame = Some(
       GameMetadataHelper.initial(
         gameId = session.gameId,
@@ -677,26 +660,18 @@ class TypedWebSocketServer(
         artStyle = session.artStyle.map(_.id).getOrElse("default"),
         createdAt = System.currentTimeMillis()
       ))
-    val stepData = StepData.initialStep(
-      gameId = session.gameId,
-      gameState = session.engine.getGameState(session.gameId, session.theme, session.artStyle),
-      narrationText = text,
-      scene = session.engine.getCurrentScene,
-      outline = outline,
-      executionTimeMs = 0L
-    )
-    saveStep(session, stepData)
+    saveStep(session, step = 1)
   }
 
-  /** Saves a step, as a new game if none of the game's steps has been saved yet; tells the player when saving starts to
-    * fail, not again for every turn it goes on failing.
+  /** Saves the game as it is now as `step`, as a new game if none of the game's steps has been saved yet; tells the
+    * player when saving starts to fail, not again for every turn it goes on failing.
     */
-  private def saveStep(session: GameSession, stepData: StepData): Unit = {
-    val step = stepData.metadata.stepNumber
+  private def saveStep(session: GameSession, step: Int): Unit = {
+    val state = session.engine.getGameState(session.gameId, session.theme, session.artStyle)
     val saved = session.unsavedGame match {
       case Some(metadata) =>
-        StepPersistence.saveNewGame(stepData, GameMetadataHelper.afterStep(metadata, stepData))
-      case None => StepPersistence.saveNextStep(stepData)
+        StepPersistence.saveNewGame(step, state, GameMetadataHelper.afterStep(metadata, step, state))
+      case None => StepPersistence.saveNextStep(step, state)
     }
     saved match {
       case Right(_) =>

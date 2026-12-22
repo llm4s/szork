@@ -185,8 +185,10 @@ class TypedWebSocketServer(
             send(conn, ErrorMessage("Failed to load game", Some(s"Invalid game id: ${request.gameId.take(40)}")))
           case request: LoadGameRequest => runForConnection(conn)(loadGame(conn, request))
           case ResumeSessionRequest(sessionId) => resume(conn, sessionId)
-          case request: StreamCommandRequest => withSession(conn)(s => runTurn(conn, s)(playStreamCommand(s, request)))
-          case request: AudioCommandRequest => withSession(conn)(s => runTurn(conn, s)(playAudioCommand(s, request)))
+          case request: StreamCommandRequest =>
+            withSession(conn)(s => runTurn(conn, s, request.turnId)(playStreamCommand(s, request)))
+          case request: AudioCommandRequest =>
+            withSession(conn)(s => runTurn(conn, s, request.turnId)(playAudioCommand(s, request)))
           case PingMessage(_) => ()
         }
     }
@@ -194,13 +196,13 @@ class TypedWebSocketServer(
   /** Runs a turn on the session, unless it already has [[SzorkConfig.MaxPendingTurns]] running or waiting: then the
     * command is refused, so a client cannot queue up turns (and model calls) without end.
     */
-  private def runTurn(conn: WebSocket, session: GameSession)(body: => Unit): Unit =
+  private def runTurn(conn: WebSocket, session: GameSession, turnId: Option[Int])(body: => Unit): Unit =
     if (!session.beginTurn(SzorkConfig.MaxPendingTurns)) {
       logger.warn(s"[${session.id}] Refused a command: ${SzorkConfig.MaxPendingTurns} turns are already pending")
-      send(conn, TypedWebSocketServer.TooManyCommands)
+      send(conn, TypedWebSocketServer.TooManyCommands.copy(turnId = turnId))
     } else
       // Counted out when the task has run, or been dropped, or failed
-      runFor(session, session.endTurn())(body)
+      runFor(session, session.endTurn(), turnId)(body)
 
   private def send(conn: WebSocket, message: ServerMessage): Unit =
     if (conn.isOpen) {
@@ -225,7 +227,7 @@ class TypedWebSocketServer(
   /** Runs `body` on the session's serial executor, reporting a failure to the player (the details only to the log). A
     * task that comes to run after the session has ended (its game deleted while the task waited) does nothing.
     */
-  private def runFor(session: GameSession, after: => Unit = ())(body: => Unit): Unit =
+  private def runFor(session: GameSession, after: => Unit = (), turnId: Option[Int] = None)(body: => Unit): Unit =
     Future {
       try
         if (session.ended) logger.info(s"[${session.id}] Dropped a task queued before the session ended")
@@ -234,7 +236,7 @@ class TypedWebSocketServer(
     }(using session.executor).onComplete {
       case Failure(e) =>
         logger.error(s"[${session.id}] Session task failed", e)
-        sendTo(session, ErrorMessage("Internal server error"))
+        sendTo(session, ErrorMessage("Internal server error", turnId = turnId))
       case Success(_) => session.touch()
     }(using ExecutionContext.parasitic)
 
@@ -500,7 +502,7 @@ class TypedWebSocketServer(
       request.command,
       onTextChunk = Some { chunk =>
         chunkCount += 1
-        sendTo(session, TextChunkMessage(chunk, chunkCount))
+        sendTo(session, TextChunkMessage(chunk, chunkCount, request.turnId))
       }
     ) match {
       case Right(response) =>
@@ -515,21 +517,22 @@ class TypedWebSocketServer(
             duration = duration,
             scene = response.scene.map(convertScene),
             hasImage = turn.hasImage,
-            hasMusic = turn.hasMusic
+            hasMusic = turn.hasMusic,
+            turnId = request.turnId
           )
         )
         sendEndingReached(session, endedBefore, turn.messageIndex)
         afterTurn(session, turn, response)
       case Left(error) =>
         logger.warn(s"[${session.id}] Command failed: ${error.message}")
-        sendTo(session, ErrorMessage("Command failed", Some(error.userMessage)))
+        sendTo(session, ErrorMessage("Command failed", Some(error.userMessage), request.turnId))
     }
   }
 
   private def playAudioCommand(session: GameSession, request: AudioCommandRequest): Unit =
     sttClient.filter(_ => session.features.stt) match {
       case None =>
-        sendTo(session, ErrorMessage("Speech-to-Text is not available"))
+        sendTo(session, ErrorMessage("Speech-to-Text is not available", turnId = request.turnId))
       case Some(stt) =>
         Try(java.util.Base64.getDecoder.decode(request.audio)).toEither.left
           .map(_ => "The recording is not valid Base64.")
@@ -539,14 +542,14 @@ class TypedWebSocketServer(
               error.userMessage
             }) match {
           case Right(transcription) =>
-            sendTo(session, TranscriptionMessage(transcription))
-            val command = StreamCommandRequest(transcription, request.imageGeneration)
+            sendTo(session, TranscriptionMessage(transcription, request.turnId))
+            val command = StreamCommandRequest(transcription, request.imageGeneration, request.turnId)
             TypedWebSocketServer.overLimit(command) match {
               case Some(refusal) => sendTo(session, refusal)
               case None => playStreamCommand(session, command)
             }
           case Left(error) =>
-            sendTo(session, ErrorMessage("Failed to transcribe audio", Some(error)))
+            sendTo(session, ErrorMessage("Failed to transcribe audio", Some(error), request.turnId))
         }
     }
 
@@ -710,13 +713,18 @@ object TypedWebSocketServer {
     import SzorkConfig._
     message match {
       case request: StreamCommandRequest if request.command.length > MaxCommandChars =>
-        Some(ErrorMessage("Command too long", Some(s"A command can be at most $MaxCommandChars characters.")))
+        Some(
+          ErrorMessage(
+            "Command too long",
+            Some(s"A command can be at most $MaxCommandChars characters."),
+            request.turnId))
       // Base64 takes four characters for each three bytes
       case request: AudioCommandRequest if request.audio.length.toLong / 4 * 3 > MaxAudioBytes =>
         Some(
           ErrorMessage(
             "Recording too long",
-            Some(s"A recording can be at most ${MaxAudioBytes / (1024 * 1024)} MB. Record a shorter command.")))
+            Some(s"A recording can be at most ${MaxAudioBytes / (1024 * 1024)} MB. Record a shorter command."),
+            request.turnId))
       case request: NewGameRequest if (request.theme ++ request.themeName).exists(_.length > MaxThemeChars) =>
         Some(ErrorMessage("Failed to start game", Some(s"The theme can be at most $MaxThemeChars characters.")))
       case request: NewGameRequest if request.adventureOutline.exists(ujson.write(_).length > MaxOutlineChars) =>

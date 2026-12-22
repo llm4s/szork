@@ -79,6 +79,9 @@ must be added to the server's `SZORK_ALLOWED_ORIGINS`. Every message is `{type, 
   `musicReady` or `mediaFailed` when media is done; `narrationReady` with an answer's speech; `gameEnded` when the
   main quest is won or lost; `saveFailed` when the game could not be saved; `sessionResumed`, `sessionTakenOver` and
   `gameDeleted`; and `error`.
+- `streamCommand` and `audioCommand` carry a `turnId`, a new one each time the page sends a command, and every message
+  about that turn (`transcription`, `textChunk`, `streamComplete`, `error`) returns it. An answer that comes after the
+  page has given up on it is so told from the current one's: it is shown whole, above the newer command.
 
 ## Reconnecting
 

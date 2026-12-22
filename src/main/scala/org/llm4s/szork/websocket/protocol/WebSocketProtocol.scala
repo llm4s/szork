@@ -87,9 +87,14 @@ object ResumeSessionRequest {
   implicit val rw: ReadWriter[ResumeSessionRequest] = macroRW
 }
 
+/** A typed command. `turnId` is any number the client tells its commands apart by: every message about the turn (its
+  * chunks, transcription, answer or error) has it, as an answer may come after the client has given up on it and sent
+  * another command.
+  */
 case class StreamCommandRequest(
   command: String,
-  imageGeneration: Option[Boolean] = None
+  imageGeneration: Option[Boolean] = None,
+  turnId: Option[Int] = None
 ) extends ClientMessage
 object StreamCommandRequest {
   implicit val rw: ReadWriter[StreamCommandRequest] = macroRW
@@ -97,12 +102,14 @@ object StreamCommandRequest {
 
 /** A spoken command. `imageGeneration` false asks for no scene image for its response, as for typed commands.
   * `mimeType` is the recorder's format (`MediaRecorder.mimeType`, e.g. "audio/mp4" in Safari), which tells the
-  * transcriber how to read the recording; without it the recording is taken to be WebM.
+  * transcriber how to read the recording; without it the recording is taken to be WebM. `turnId` is as for a typed
+  * command.
   */
 case class AudioCommandRequest(
   audio: String, // Base64 encoded audio
   imageGeneration: Option[Boolean] = None,
-  mimeType: Option[String] = None
+  mimeType: Option[String] = None,
+  turnId: Option[Int] = None
 ) extends ClientMessage
 object AudioCommandRequest {
   implicit val rw: ReadWriter[AudioCommandRequest] = macroRW
@@ -227,7 +234,8 @@ object GameEndedMessage {
 
 case class TextChunkMessage(
   text: String,
-  chunkNumber: Int
+  chunkNumber: Int,
+  turnId: Option[Int] = None
 ) extends ServerMessage
 object TextChunkMessage {
   implicit val rw: ReadWriter[TextChunkMessage] = macroRW
@@ -243,14 +251,16 @@ case class StreamCompleteMessage(
   duration: Long,
   scene: Option[SceneData] = None,
   hasImage: Boolean,
-  hasMusic: Boolean
+  hasMusic: Boolean,
+  turnId: Option[Int] = None
 ) extends ServerMessage
 object StreamCompleteMessage {
   implicit val rw: ReadWriter[StreamCompleteMessage] = macroRW
 }
 
 case class TranscriptionMessage(
-  text: String
+  text: String,
+  turnId: Option[Int] = None
 ) extends ServerMessage
 object TranscriptionMessage {
   implicit val rw: ReadWriter[TranscriptionMessage] = macroRW
@@ -323,9 +333,11 @@ object SaveFailedMessage {
   implicit val rw: ReadWriter[SaveFailedMessage] = macroRW
 }
 
+/** `turnId` says which turn failed, when the error is about one whose command had an id. */
 case class ErrorMessage(
   error: String,
-  details: Option[String] = None
+  details: Option[String] = None,
+  turnId: Option[Int] = None
 ) extends ServerMessage
 object ErrorMessage {
   implicit val rw: ReadWriter[ErrorMessage] = macroRW

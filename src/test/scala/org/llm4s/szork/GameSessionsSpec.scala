@@ -385,8 +385,10 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     c.sendJson("type" -> "streamCommand", "command" -> "wait here")
     turnWaiting.await(5, TimeUnit.SECONDS) shouldBe true
     (2 to SzorkConfig.MaxPendingTurns).foreach(_ => c.sendJson("type" -> "streamCommand", "command" -> "look"))
-    c.sendJson("type" -> "streamCommand", "command" -> "look")
-    c.await("error")("data")("error").str shouldBe "Too many commands"
+    c.sendJson("type" -> "streamCommand", "command" -> "look", "turnId" -> 7)
+    val refused = c.await("error")("data")
+    refused("error").str shouldBe "Too many commands"
+    refused("turnId").num shouldBe 7
 
     turnGate.countDown()
     (1 to SzorkConfig.MaxPendingTurns).foreach(_ => c.await("streamComplete"))

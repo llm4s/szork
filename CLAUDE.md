@@ -91,6 +91,7 @@ have gone since (it was deleted) is never written again. Refuses browser origins
 are logged with `message` and sent to the player as `userMessage` (**error/SzorkError.scala**), never a provider's text
 or a path.
 `websocket/protocol/WebSocketProtocol.scala` defines the messages and the `{type, data}` wire format (`ProtocolCodec`);
+every message about a turn returns the `turnId` its command was sent with, so the page can tell a late answer;
 keep `frontend/src/types/WebSocketProtocol.ts` in sync.
 
 **game/GameEngine.scala** - The Dungeon Master: an llm4s `Agent` built with `Agent.builder` (tools, system prompt,

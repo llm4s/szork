@@ -109,6 +109,10 @@ export function useWebSocketGame() {
   let lastMessageIndex: number | null = null;
   // Sends the turn being waited for again (it went to a session that has since expired)
   let pendingTurn: (() => Promise<void>) | null = null;
+  // The id of the turn being waited for (null when none is), and the last one given out: each sending has its own
+  let currentTurnId: number | null = null;
+  // (from a random start: a reloaded page joins the session where the old page's turn may still be running)
+  let lastTurnId = Math.floor(Math.random() * 2 ** 30);
   // The text of the command being waited for: the typed command, or a spoken one's transcription
   let pendingCommand: string | null = null;
   // True from asking to resume the session until the answer (or until the connection drops)
@@ -170,6 +174,7 @@ export function useWebSocketGame() {
   /** Starts waiting for the answer to a command (`command`, unless it is a recording); `resend` sends it again. */
   const startTurn = (resend: () => Promise<void>, command: string | null) => {
     awaitingResponse.value = true;
+    currentTurnId = ++lastTurnId;
     pendingTurn = resend;
     pendingCommand = command;
     turnFollowsResume = resuming;
@@ -188,6 +193,7 @@ export function useWebSocketGame() {
   const endStreaming = () => {
     awaitingResponse.value = false;
     pendingTurn = null;
+    currentTurnId = null;
     pendingCommand = null;
     clearTurnTimer();
     const streaming = currentStreamingMessage.value;
@@ -205,6 +211,18 @@ export function useWebSocketGame() {
     messages.value.push({ text: `Error: ${text}`, isUser: false, timestamp: new Date() });
     scroll();
     showError(text);
+  };
+
+  /** Whether a message is about an earlier turn than the one being waited for: one this page had given up on. */
+  const isLate = (turnId?: number) => turnId !== undefined && turnId !== currentTurnId;
+
+  /** Adds a late turn's message: above the command being waited for, once its words are in the list. */
+  const addLate = (message: GameMessage) => {
+    const at = pendingCommand === null ? messages.value.length : messages.value.findLastIndex((m) => m.isUser);
+    messages.value.splice(at, 0, message);
+    // The server only now gets to the current command: wait for it afresh
+    if (awaitingResponse.value) armTurnTimer();
+    scroll();
   };
 
   const responseMessage = (text: string, messageIndex: number, hasImage: boolean, scene?: SceneData): GameMessage => ({
@@ -375,6 +393,7 @@ export function useWebSocketGame() {
       // The rest of an answer the player stopped waiting for: streamComplete shows it whole
       if (!awaitingResponse.value) return;
       armTurnTimer();
+      if (isLate(data.turnId)) return;
       // A spoken command's answer goes after its transcription, so its message is made when the answer starts
       const streaming = currentStreamingMessage.value ?? startStreaming();
       streaming.text += data.text;
@@ -385,6 +404,10 @@ export function useWebSocketGame() {
       // This answer's speech comes later: the last one's must not go on over it until then
       if (stopAudioNarrationCallback) stopAudioNarrationCallback();
       lastMessageIndex = data.messageIndex;
+      if (isLate(data.turnId)) {
+        addLate(responseMessage(data.text, data.messageIndex, data.hasImage, data.scene));
+        return;
+      }
       const streaming = currentStreamingMessage.value;
       if (streaming) {
         streaming.text = data.text;
@@ -393,7 +416,7 @@ export function useWebSocketGame() {
         streaming.hasImage = data.hasImage;
         streaming.imageLoading = data.hasImage;
       } else {
-        // An answer that did not stream, or to a turn the player stopped waiting for
+        // An answer that did not stream
         messages.value.push(responseMessage(data.text, data.messageIndex, data.hasImage, data.scene));
       }
       endStreaming();
@@ -401,11 +424,16 @@ export function useWebSocketGame() {
     });
 
     onGame("transcription", ({ data }) => {
+      const line = { text: data.text, isUser: true, timestamp: new Date() };
+      if (isLate(data.turnId)) {
+        addLate(line);
+        return;
+      }
       if (awaitingResponse.value) {
         armTurnTimer();
         pendingCommand = data.text;
       }
-      messages.value.push({ text: data.text, isUser: true, timestamp: new Date() });
+      messages.value.push(line);
       scroll();
     });
 
@@ -471,6 +499,9 @@ export function useWebSocketGame() {
         pendingStart = false;
         startFailed.value = text;
         showError(text);
+      } else if (isLate(data.turnId)) {
+        addLate({ text: `Error: ${text}`, isUser: false, timestamp: new Date() });
+        showError(text);
       } else {
         failTurn(text);
       }
@@ -519,7 +550,7 @@ export function useWebSocketGame() {
     offeredCommand.value = null;
     startTurn(() => sendCommand(command, imageGeneration), command);
     startStreaming();
-    wsClient?.sendStreamCommand(command, imageGeneration && imageEnabled.value);
+    wsClient?.sendStreamCommand(command, imageGeneration && imageEnabled.value, lastTurnId);
   };
 
   /**
@@ -531,7 +562,7 @@ export function useWebSocketGame() {
     await connect();
     if (!wsClient) return;
     startTurn(() => sendAudioCommand(audioBase64, imageGeneration, mimeType), null);
-    wsClient.sendAudio(audioBase64, imageGeneration && imageEnabled.value, mimeType || undefined);
+    wsClient.sendAudio(audioBase64, imageGeneration && imageEnabled.value, mimeType || undefined, lastTurnId);
   };
 
   /** Forget the current game's messages and session (e.g. when returning to game selection). */

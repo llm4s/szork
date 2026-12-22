@@ -245,11 +245,11 @@ export class WebSocketClient {
     this.send({ type: "resumeSession", sessionId });
   }
 
-  sendStreamCommand(command: string, imageGeneration?: boolean): void {
-    this.send({ type: "streamCommand", command, imageGeneration });
+  sendStreamCommand(command: string, imageGeneration?: boolean, turnId?: number): void {
+    this.send({ type: "streamCommand", command, imageGeneration, turnId });
   }
 
-  sendAudio(audioBase64: string, imageGeneration?: boolean, mimeType?: string): void {
-    this.send({ type: "audioCommand", audio: audioBase64, imageGeneration, mimeType });
+  sendAudio(audioBase64: string, imageGeneration?: boolean, mimeType?: string, turnId?: number): void {
+    this.send({ type: "audioCommand", audio: audioBase64, imageGeneration, mimeType, turnId });
   }
 }

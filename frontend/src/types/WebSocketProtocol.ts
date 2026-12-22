@@ -44,6 +44,8 @@ export interface StreamCommandRequest {
   type: "streamCommand";
   command: string;
   imageGeneration?: boolean;
+  /** Tells this command from others: every message about its turn has it, as an answer may come after a later command. */
+  turnId?: number;
 }
 
 export interface AudioCommandRequest {
@@ -52,6 +54,8 @@ export interface AudioCommandRequest {
   imageGeneration?: boolean;
   /** The recorder's format (MediaRecorder.mimeType, e.g. "audio/mp4" in Safari); WebM when absent. */
   mimeType?: string;
+  /** As for a typed command. */
+  turnId?: number;
 }
 
 export interface PingMessage {
@@ -162,6 +166,7 @@ export interface TextChunkMessage {
   data: {
     text: string;
     chunkNumber: number;
+    turnId?: number;
   };
 }
 
@@ -176,6 +181,7 @@ export interface StreamCompleteMessage {
     scene?: SceneData;
     hasImage: boolean;
     hasMusic: boolean;
+    turnId?: number;
   };
 }
 
@@ -183,6 +189,7 @@ export interface TranscriptionMessage {
   type: "transcription";
   data: {
     text: string;
+    turnId?: number;
   };
 }
 
@@ -244,6 +251,8 @@ export interface ErrorMessage {
   data: {
     error: string;
     details?: string;
+    /** The turn that failed, when the error is about one. */
+    turnId?: number;
   };
 }
 

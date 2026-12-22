@@ -21,10 +21,10 @@ import java.util.concurrent.atomic.AtomicInteger
   *
   * A model sometimes records the same thing over and over - the same character met, the same quest still active - until
   * the turn runs out of steps and the player gets an error. A call with the same tool and arguments as one made since
-  * the game last changed is not run, and is answered with [[RepeatedToolCallMiddleware.Repeated]] (a change) or
-  * [[RepeatedToolCallMiddleware.Reread]] (a read, whose answer is already in the conversation). A call that may change
-  * the game - any tool not in `readOnly` - and succeeds starts afresh: after it, reading a location again, or setting
-  * an exit back to how it was, runs. The calls a turn has made are forgotten when the next turn starts (`beforeAgent`).
+  * the game last changed is not run, and is answered with [[RepeatedToolCallMiddleware.Repeated]]. A call that may
+  * change the game - any tool not in `readOnly` - and succeeds starts afresh: after it, reading a location again, or
+  * setting an exit back to how it was, runs. The calls a turn has made are forgotten when the next turn starts
+  * (`beforeAgent`).
   *
   * One instance belongs to one game, whose turns run one at a time. The tool calls of one model response run
   * concurrently (llm4s runs a task per call), so a call is claimed atomically as it starts (`ConcurrentHashMap` key set
@@ -50,7 +50,7 @@ final class RepeatedToolCallMiddleware(readOnly: Set[String] = GameTools.ReadOnl
     val key = RepeatedToolCallMiddleware.key(tool, request.call.arguments)
     if (!made.add(key)) {
       logger.warn(s"The Dungeon Master repeated $tool with the same arguments: not run again")
-      ToolOutcome.Error(if (readOnly(tool)) RepeatedToolCallMiddleware.Reread else RepeatedToolCallMiddleware.Repeated)
+      ToolOutcome.Error(RepeatedToolCallMiddleware.Repeated)
     } else {
       val outcome = next()
       outcome match {
@@ -70,15 +70,13 @@ object RepeatedToolCallMiddleware {
   /** The middleware's id in the Dungeon Master's stack. */
   val Id: String = "repeated-tool-calls"
 
-  /** What the model is told when it repeats a call that changes the game. */
+  /** What the model is told when it repeats a call with nothing changed since. It does not say how the first one went:
+    * a change can be refused, and one made in the same response may still be running.
+    */
   val Repeated: String =
-    "You already made this exact call this turn and it took effect; it was not run again. " +
-      "Do not call tools again for what is already recorded: give the player your answer now."
-
-  /** What the model is told when it repeats a call that reads the game, with nothing changed since. */
-  val Reread: String =
-    "You already made this exact call this turn and nothing has changed since; its result is in the conversation " +
-      "and it was not run again. Give the player your answer now."
+    "You already made this exact call this turn and nothing has changed since: it was not run again, and " +
+      "its result is in the conversation. Do not call tools again for what is already there: " +
+      "give the player your answer now."
 
   /** A call's identity: its tool and its arguments, whatever order their fields were written in. */
   private[game] def key(tool: String, arguments: ujson.Value): String =

@@ -116,6 +116,7 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     override def transcribeBytes(audioBytes: Array[Byte], filename: String): SzorkResult[String] = {
       transcribedFiles.add(filename)
       val heard = new String(audioBytes)
+      if (heard == "crash") throw new IllegalStateException("the transcriber crashed")
       Right(if (heard == "audio") "go north" else heard)
     }
   }
@@ -334,6 +335,37 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     val answer = types.takeWhile(_ != "streamComplete").toList
     answer should not be empty
     all(answer) shouldBe "textChunk"
+    c.close()
+  }
+
+  test("every message about a turn has the id its command was sent with, if it had one") {
+    val c = connect()
+    startGame(c)
+    c.await("imageReady") // the opening scene's, which could come between
+    def next() = c.received.poll(10, TimeUnit.SECONDS)
+    def turn(fields: (String, ujson.Value)*): List[(String, Option[Double])] = {
+      c.sendJson(fields*)
+      val messages = Iterator.continually(next()).map(m => m("type").str -> m("data").obj.get("turnId").map(_.num))
+      val (before, last) = messages.span { case (tpe, _) => tpe != "streamComplete" && tpe != "error" }
+      before.toList :+ last.next()
+    }
+    val long = "look " * (SzorkConfig.MaxCommandChars / 5 + 1)
+
+    val typed = turn("type" -> "streamCommand", "command" -> "examine wall", "turnId" -> 1)
+    typed.map(_._1).distinct shouldBe List("textChunk", "streamComplete")
+    typed.map(_._2).distinct shouldBe List(Some(1.0))
+    val voice = turn("type" -> "audioCommand", "audio" -> spoken("examine wall"), "turnId" -> 2)
+    voice.map(_._1).distinct shouldBe List("transcription", "textChunk", "streamComplete")
+    voice.map(_._2).distinct shouldBe List(Some(2.0))
+    turn("type" -> "streamCommand", "command" -> "anger the provider", "turnId" -> 3) shouldBe
+      List("error" -> Some(3.0))
+    turn("type" -> "streamCommand", "command" -> long, "turnId" -> 4) shouldBe List("error" -> Some(4.0))
+    turn("type" -> "audioCommand", "audio" -> spoken(long), "turnId" -> 5) shouldBe
+      List("transcription" -> Some(5.0), "error" -> Some(5.0))
+    turn("type" -> "audioCommand", "audio" -> "not base64!", "turnId" -> 6) shouldBe List("error" -> Some(6.0))
+    turn("type" -> "audioCommand", "audio" -> spoken("crash"), "turnId" -> 7) shouldBe List("error" -> Some(7.0))
+
+    turn("type" -> "streamCommand", "command" -> "examine wall").map(_._2).distinct shouldBe List(None)
     c.close()
   }
 

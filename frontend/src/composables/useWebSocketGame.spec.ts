@@ -85,7 +85,7 @@ describe("useWebSocketGame", () => {
     latest().open();
     await sending;
 
-    expect(latest().sentMessages().slice(0, 2)).toEqual([
+    expect(latest().sentMessages().slice(0, 2)).toMatchObject([
       { type: "resumeSession", sessionId: "sess-1" },
       { type: "streamCommand", command: "look", imageGeneration: true },
     ]);
@@ -295,12 +295,14 @@ describe("useWebSocketGame", () => {
   it("sends a recording's format with it", async () => {
     const game = await startedGame();
     await game.sendAudioCommand("YXVkaW8=", true, "audio/mp4");
-    expect(latest().sentMessages()).toContainEqual({
-      type: "audioCommand",
-      audio: "YXVkaW8=",
-      imageGeneration: true,
-      mimeType: "audio/mp4",
-    });
+    expect(latest().sentMessages()).toContainEqual(
+      expect.objectContaining({
+        type: "audioCommand",
+        audio: "YXVkaW8=",
+        imageGeneration: true,
+        mimeType: "audio/mp4",
+      })
+    );
   });
 
   it("reloads an expired session with the features it had", async () => {
@@ -322,7 +324,9 @@ describe("useWebSocketGame", () => {
     const game = await startedGame();
     await game.sendAudioCommand("YXVkaW8=", false);
     expect(game.awaitingResponse.value).toBe(true);
-    expect(latest().sentMessages()).toContainEqual({ type: "audioCommand", audio: "YXVkaW8=", imageGeneration: false });
+    expect(latest().sentMessages()).toContainEqual(
+      expect.objectContaining({ type: "audioCommand", audio: "YXVkaW8=", imageGeneration: false })
+    );
 
     latest().receive("transcription", { text: "look" });
     expect(game.awaitingResponse.value).toBe(true);
@@ -438,7 +442,7 @@ describe("useWebSocketGame", () => {
       conversation: [{ role: "assistant", content: "You are in a cave." }],
     });
     await vi.advanceTimersByTimeAsync(0); // the recording is sent again asynchronously
-    expect(latest().sentMessages().at(-1)).toEqual({
+    expect(latest().sentMessages().at(-1)).toMatchObject({
       type: "audioCommand",
       audio: "YXVkaW8=",
       imageGeneration: true,
@@ -454,17 +458,21 @@ describe("useWebSocketGame", () => {
     const game = await startedGame();
     game.imageEnabled.value = false;
     await game.sendAudioCommand("YXVkaW8=");
-    expect(latest().sentMessages()).toContainEqual({ type: "audioCommand", audio: "YXVkaW8=", imageGeneration: false });
+    expect(latest().sentMessages()).toContainEqual(
+      expect.objectContaining({ type: "audioCommand", audio: "YXVkaW8=", imageGeneration: false })
+    );
   });
 
   it("streams a response into one message, replaced by the final text", async () => {
     const game = await startedGame();
     await game.sendCommand("go north");
-    expect(latest().sentMessages()).toContainEqual({
-      type: "streamCommand",
-      command: "go north",
-      imageGeneration: true,
-    });
+    expect(latest().sentMessages()).toContainEqual(
+      expect.objectContaining({
+        type: "streamCommand",
+        command: "go north",
+        imageGeneration: true,
+      })
+    );
 
     latest().receive("textChunk", { text: "You go ", chunkNumber: 1 });
     latest().receive("textChunk", { text: "nor", chunkNumber: 2 });
@@ -791,7 +799,11 @@ describe("useWebSocketGame", () => {
         conversation: [{ role: "assistant", content: "You are in a cave." }],
       });
       await vi.advanceTimersByTimeAsync(0); // the command is sent again asynchronously
-      expect(latest().sentMessages().at(-1)).toEqual({ type: "streamCommand", command: "look", imageGeneration: true });
+      expect(latest().sentMessages().at(-1)).toMatchObject({
+        type: "streamCommand",
+        command: "look",
+        imageGeneration: true,
+      });
       expect(game.awaitingResponse.value).toBe(true);
       expect(game.messages.value.map((m) => m.text)).toEqual(["You are in a cave.", "look", ""]);
     });
@@ -863,6 +875,136 @@ describe("useWebSocketGame", () => {
       hasMusic: false,
     });
     expect(game.messages.value.at(-1)?.text).toBe("You go north.");
+  });
+
+  describe("when an answer comes after its wait has ended and the next command is sent", () => {
+    /** The id the page sent with its latest command. */
+    const turnId = () => (latest().sentMessages().at(-1) as { turnId?: number }).turnId;
+    const answer = (id: number | undefined, text: string, messageIndex: number) =>
+      latest().receive("streamComplete", {
+        text,
+        messageIndex,
+        totalChunks: 1,
+        duration: 10,
+        hasImage: false,
+        hasMusic: false,
+        turnId: id,
+      });
+    const texts = (game: Awaited<ReturnType<typeof startedGame>>) => game.messages.value.slice(1).map((m) => m.text);
+    const NO_ANSWER = "Error: The server did not answer. Please try again.";
+
+    /** Sends "go north", gives up on it, and sends the next command with `send`; returns both turns' ids. */
+    async function secondCommand(send: (game: Awaited<ReturnType<typeof startedGame>>) => Promise<void>) {
+      const game = await startedGame();
+      await game.sendCommand("go north");
+      const first = turnId();
+      await vi.advanceTimersByTimeAsync(TURN_TIMEOUT_MS);
+      await send(game);
+      return { game, first, second: turnId() };
+    }
+
+    it("shows the late answer whole above the new command, which is still waited for and streamed", async () => {
+      const { game, first, second } = await secondCommand((g) => g.sendCommand("look"));
+      latest().receive("textChunk", { text: "You go ", chunkNumber: 1, turnId: first });
+      expect(texts(game)).toEqual(["go north", NO_ANSWER, "look", ""]);
+      answer(first, "You go north.", 4);
+      expect(texts(game)).toEqual(["go north", NO_ANSWER, "You go north.", "look", ""]);
+      expect(game.awaitingResponse.value).toBe(true);
+      expect(game.isStreaming.value).toBe(true);
+
+      latest().receive("textChunk", { text: "It is ", chunkNumber: 1, turnId: second });
+      expect(game.messages.value.at(-1)).toMatchObject({ text: "It is ", isStreaming: true });
+      answer(second, "It is dark.", 6);
+      expect(texts(game)).toEqual(["go north", NO_ANSWER, "You go north.", "look", "It is dark."]);
+      expect(game.awaitingResponse.value).toBe(false);
+    });
+
+    it("waits afresh for the current answer when the late one comes, and gives up on it if it does not", async () => {
+      const { game, first } = await secondCommand((g) => g.sendCommand("look"));
+      await vi.advanceTimersByTimeAsync(TURN_TIMEOUT_MS - 1_000);
+      answer(first, "You go north.", 4);
+      await vi.advanceTimersByTimeAsync(TURN_TIMEOUT_MS - 1_000);
+      expect(game.awaitingResponse.value).toBe(true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(game.awaitingResponse.value).toBe(false);
+      expect(texts(game)).toEqual(["go north", NO_ANSWER, "You go north.", "look", NO_ANSWER]);
+    });
+
+    it("reports the late turn's error without ending the wait; an error of no turn ends it", async () => {
+      const { game, first } = await secondCommand((g) => g.sendCommand("look"));
+      latest().receive("error", { error: "Command failed", turnId: first });
+      expect(texts(game)).toEqual(["go north", NO_ANSWER, "Error: Command failed", "look", ""]);
+      expect(game.errorMessage.value).toBe("Command failed");
+      expect(game.awaitingResponse.value).toBe(true);
+
+      latest().receive("error", { error: "Invalid message" });
+      expect(game.awaitingResponse.value).toBe(false);
+      expect(texts(game).at(-1)).toBe("Error: Invalid message");
+    });
+
+    it("keeps a late spoken command and its answer together, above the new command", async () => {
+      const game = await startedGame();
+      await game.sendAudioCommand("YXVkaW8=");
+      const first = turnId();
+      await vi.advanceTimersByTimeAsync(TURN_TIMEOUT_MS);
+      await game.sendCommand("look");
+      latest().receive("transcription", { text: "go north", turnId: first });
+      answer(first, "You go north.", 4);
+      expect(texts(game)).toEqual([NO_ANSWER, "go north", "You go north.", "look", ""]);
+
+      // The command that is offered back if the connection is lost is the one being waited for
+      latest().drop();
+      await reconnect();
+      latest().receive("sessionResumed", {
+        sessionId: "sess-1",
+        gameId: "game-1",
+        messageIndex: 4,
+        turnInProgress: false,
+      });
+      expect(game.offeredCommand.value).toBe("look");
+    });
+
+    it("shows the late answer before a new spoken command, whose words are not known yet", async () => {
+      const { game, first, second } = await secondCommand((g) => g.sendAudioCommand("YXVkaW8="));
+      answer(first, "You go north.", 4);
+      expect(game.awaitingResponse.value).toBe(true);
+      latest().receive("transcription", { text: "look", turnId: second });
+      latest().receive("textChunk", { text: "It is ", chunkNumber: 1, turnId: second });
+      expect(texts(game)).toEqual(["go north", NO_ANSWER, "You go north.", "look", "It is "]);
+    });
+
+    it("does not speak the late answer over the current one", async () => {
+      const { game, first, second } = await secondCommand((g) => g.sendCommand("look"));
+      const narration = vi.fn();
+      game.setPlayAudioNarrationCallback(narration);
+      answer(first, "You go north.", 4);
+      latest().receive("textChunk", { text: "It is ", chunkNumber: 1, turnId: second });
+      latest().receive("narrationReady", { messageIndex: 4, audio: "bm9ydGg=" });
+      answer(second, "It is dark.", 6);
+      latest().receive("narrationReady", { messageIndex: 4, audio: "bm9ydGg=" });
+      expect(narration).not.toHaveBeenCalled();
+      latest().receive("narrationReady", { messageIndex: 6, audio: "bG9vaw==" });
+      expect(narration).toHaveBeenCalledWith("bG9vaw==");
+    });
+
+    it("does not take the answer to a command sent before the page was reloaded for its own", async () => {
+      await (await startedGame()).sendCommand("go north");
+      const before = turnId();
+      const game = await startedGame(); // a new page
+      await game.sendCommand("look");
+      expect(turnId()).not.toBe(before);
+      answer(before, "You go north.", 4);
+      expect(game.awaitingResponse.value).toBe(true);
+      expect(texts(game)).toEqual(["You go north.", "look", ""]);
+    });
+
+    it("gives a command sent again an id of its own, so two answers to it are shown as two turns", async () => {
+      const { game, first, second } = await secondCommand((g) => g.sendCommand("go north"));
+      expect(second).not.toBe(first);
+      answer(first, "You go north.", 4);
+      answer(second, "You are already there.", 6);
+      expect(texts(game)).toEqual(["go north", NO_ANSWER, "You go north.", "go north", "You are already there."]);
+    });
   });
 
   it("ignores answers, pictures and music for a game the player has left", async () => {

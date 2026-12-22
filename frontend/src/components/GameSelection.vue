@@ -264,7 +264,10 @@ export default defineComponent({
 
       try {
         const response = await axios.delete<DeleteGameResponse>(`/api/game/${encodeURIComponent(gameId)}`);
-        if (response.data.status !== "success") throw new Error(response.data.error);
+        // Pending: a turn is still running, and the server deletes the game when it ends
+        if (response.data.status !== "success" && response.data.status !== "pending") {
+          throw new Error(response.data.error);
+        }
         savedGames.value = savedGames.value.filter((g) => g.gameId !== gameId);
         deleteDialog.value = false;
         gameToDelete.value = null;

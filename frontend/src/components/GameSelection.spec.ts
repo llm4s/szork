@@ -144,6 +144,33 @@ describe("GameSelection", () => {
     vi.unstubAllGlobals();
   });
 
+  it("takes a game off the list when it will be deleted once its turn ends, and keeps it if the request fails", async () => {
+    vi.stubGlobal("visualViewport", new EventTarget());
+    const wrapper = await mountSelection([game("g1", "The Lost Mine"), game("g2", "The Deep")]);
+    const vm = wrapper.vm as unknown as {
+      confirmDelete: (g: SavedGameSummary) => void;
+      deleteGame: () => Promise<void>;
+      deleteDialog: boolean;
+      errorSnackbar: boolean;
+    };
+
+    vi.mocked(axios.delete).mockResolvedValueOnce({ data: { status: "pending", message: "It will be deleted." } });
+    vm.confirmDelete(game("g1", "The Lost Mine"));
+    await vm.deleteGame();
+    await flushPromises();
+    expect(vm.errorSnackbar).toBe(false);
+    expect(vm.deleteDialog).toBe(false);
+    expect(wrapper.findAll(".game-card .game-title").map((t) => t.text())).toEqual(["The Deep"]);
+
+    vi.mocked(axios.delete).mockRejectedValueOnce(new Error("Network Error"));
+    vm.confirmDelete(game("g2", "The Deep"));
+    await vm.deleteGame();
+    await flushPromises();
+    expect(vm.errorSnackbar).toBe(true);
+    expect(wrapper.findAll(".game-card .game-title").map((t) => t.text())).toEqual(["The Deep"]);
+    vi.unstubAllGlobals();
+  });
+
   it("asks to start a new game", async () => {
     const wrapper = await mountSelection([]);
     await wrapper.find(".new-game-button").trigger("click");

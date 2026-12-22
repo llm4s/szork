@@ -91,10 +91,40 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
     // read-2 and read-3 come in one response, whose tool calls llm4s runs concurrently: whichever reaches the
     // middleware first runs (the location changed since the first read), and the other is refused as a repeat
     val (refused, ran) =
-      Seq(results("read-2"), results("read-3")).partition(_.contains(RepeatedToolCallMiddleware.Reread))
+      Seq(results("read-2"), results("read-3")).partition(_.contains(RepeatedToolCallMiddleware.Repeated))
     refused.size shouldBe 1
     ran.size shouldBe 1
     ran.head should include("door")
+  }
+
+  test("a refused change that is repeated is not said to have worked") {
+    import org.llm4s.llmconnect.model.{ToolCall, ToolCallId, ToolMessage}
+    // Not a recorded exit, and no target_id to record it with: refused, as a result with success = false
+    val open = ujson.Obj("direction" -> "down", "state" -> "open")
+    def call(id: String) = ToolCall(ToolCallId(id), "set_exit_state", open)
+    val llm = ScriptedDm {
+      case c if ScriptedDm.lastUserText(c) == "open the trapdoor" && !c.messages.exists(_.isInstanceOf[ToolMessage]) =>
+        Reply.toolCalls(call("one"), call("beside it"))
+      case c
+          if ScriptedDm.lastUserText(c) == "open the trapdoor" && c.messages.count(_.isInstanceOf[ToolMessage]) == 2 =>
+        Reply.toolCalls(call("after it"))
+      case c if ScriptedDm.lastUserText(c) == "open the trapdoor" =>
+        Reply.text(DmAnswers.simple("There is no trapdoor.", "cavern_entrance", "open"))
+    }
+    val engine = GameEngine.create(llm, "refused")
+    engine.initialize().isRight shouldBe true
+    engine.processCommand("open the trapdoor", generateAudio = false).isRight shouldBe true
+
+    val results = engine.getMessages.collect { case t: ToolMessage => t.content }
+    results should have size 3
+    val (ran, repeats) = results.partition(_.contains("\"success\":false"))
+    ran should not be empty
+    repeats should contain(results.last)
+    repeats.foreach { told =>
+      told should not include "took effect"
+      told should include("its result is in the conversation")
+      told should include("give the player your answer now")
+    }
   }
 
   test("setting something back to how it was earlier in the turn runs") {

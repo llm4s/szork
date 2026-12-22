@@ -17,7 +17,6 @@ object GameResponseValidator {
   val IdPattern: scala.util.matching.Regex = "[a-z0-9_-]+".r
 
   private val maxImageDescLen = 600
-  private val maxMusicDescLen = 400
 
   /** The game data `answer` gives, or its problems: what the model is told, worded for it, with JSON paths. */
   def read(answer: Answer): Either[List[String], GameResponseData] = {
@@ -46,13 +45,11 @@ object GameResponseValidator {
           required("locationName", answer.locationName, "fullScene") ++ text("locationName", answer.locationName) ++
           required("imageDescription", answer.imageDescription, "fullScene") ++
           text("imageDescription", answer.imageDescription) ++
-          required("musicDescription", answer.musicDescription, "fullScene") ++
           required("musicMood", answer.musicMood, "fullScene") ++
           required("exits", answer.exits, "fullScene") ++ exitIds
         val scene = for {
           name <- answer.locationName
           image <- answer.imageDescription
-          music <- answer.musicDescription
           mood <- answer.musicMood
           exits <- answer.exits
         } yield GameScene(
@@ -60,7 +57,6 @@ object GameResponseValidator {
           locationName = name,
           narrationText = answer.narrationText,
           imageDescription = image,
-          musicDescription = music,
           musicMood = mood.toString,
           exits = exits.map(e => Exit(e.direction.toString, e.locationId, e.description)),
           // a scene with nothing here may say so with null
@@ -83,9 +79,7 @@ object GameResponseValidator {
         narration(s.narrationText, MaxSceneNarrationChars).toList ++
           Option.when(s.exits.isEmpty)("full scene should include at least one exit") ++
           Option.when(s.imageDescription.length > maxImageDescLen)(
-            s"imageDescription too long (${s.imageDescription.length} > $maxImageDescLen)") ++
-          Option.when(s.musicDescription.length > maxMusicDescLen)(
-            s"musicDescription too long (${s.musicDescription.length} > $maxMusicDescLen)")
+            s"imageDescription too long (${s.imageDescription.length} > $maxImageDescLen)")
       case s: SimpleResponse => narration(s.narrationText, MaxSimpleNarrationChars).toList
     }
   }

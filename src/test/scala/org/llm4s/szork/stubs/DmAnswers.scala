@@ -10,7 +10,6 @@ object DmAnswers {
       "locationName",
       "imageDescription",
       "imageUpdate",
-      "musicDescription",
       "musicMood",
       "exits",
       "items",
@@ -35,7 +34,6 @@ object DmAnswers {
       "locationId" -> locationId,
       "locationName" -> locationName,
       "imageDescription" -> s"A view of $locationName",
-      "musicDescription" -> "Ambient",
       "musicMood" -> mood,
       "exits" -> ujson.Arr.from(exits.map { case (dir, to) =>
         ujson.Obj("direction" -> dir, "locationId" -> to, "description" -> ujson.Null)

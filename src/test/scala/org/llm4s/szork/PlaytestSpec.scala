@@ -137,7 +137,7 @@ class PlaytestSpec extends AnyFunSuite with Matchers with LoneElement {
   test("an empty narration, raw JSON and a scene the world disagrees with are hard findings") {
     PlaytestChecks.turn(turn(1, "  "), Nil).map(_.check) shouldBe List("empty-narration")
     PlaytestChecks.turn(turn(1, """{"narrationText": "x"}"""), Nil).map(_.check) shouldBe List("raw-answer")
-    val elsewhere = GameScene("study", "Study", "x", "x", "x", "calm", Nil)
+    val elsewhere = GameScene("study", "Study", "x", "x", "calm", Nil)
     PlaytestChecks.turn(turn(1, "You look.").copy(scene = Some(elsewhere)), Nil).map(_.check) shouldBe
       List("location-mismatch")
   }
@@ -149,7 +149,7 @@ class PlaytestSpec extends AnyFunSuite with Matchers with LoneElement {
     PlaytestChecks.turn(again, Seq(first)).map(f => (f.check, f.hard)) shouldBe List(("repeated-narration", false))
     PlaytestChecks.turn(turn(2, "Taken."), Seq(turn(1, "Taken."))) shouldBe Nil
 
-    val scene = GameScene("hall", "Hall", "x", "x", "x", "calm", Nil, items = List("Brass Key", "rope"))
+    val scene = GameScene("hall", "Hall", "x", "x", "calm", Nil, items = List("Brass Key", "rope"))
     val carrying = turn(1, "You look.").copy(scene = Some(scene), inventory = List("brass key"))
     PlaytestChecks.turn(carrying, Nil).map(_.check) shouldBe List("carried-item-in-scene")
   }

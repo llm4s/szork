@@ -105,7 +105,6 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
           locationName = "Starting Location",
           narrationText = "You find yourself at the beginning.",
           imageDescription = "A starting area",
-          musicDescription = "Ambient music",
           musicMood = "calm",
           exits = List(Exit("north", "next-room", Some("A door to the north"))),
           items = List("torch"),

@@ -88,8 +88,6 @@ object DungeonMasterOutput {
     imageDescription: Option[String],
     @description("Normally null: a place keeps the picture it was first shown with. Only when what the player sees here has visibly and lastingly changed since then (a wall brought down, a fire lit, a door broken open, a character gone for good): a 2-3 sentence visual description of how the place looks now, for a new picture. Either response type may give it")
     imageUpdate: Option[String],
-    @description("fullScene: atmosphere for background music; simple: null")
-    musicDescription: Option[String],
     musicMood: Option[MusicMood],
     @description("fullScene: every exit; simple: null")
     exits: Option[List[AnswerExit]],

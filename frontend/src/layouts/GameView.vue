@@ -54,7 +54,7 @@
                 ? "You have completed the adventure. You can keep exploring, or start another."
                 : "The adventure has ended in failure. You can keep exploring, or start another."
             }}
-            <template v-slot:append>
+            <template #append>
               <v-btn variant="text" size="small" @click="backToSelection">Back to games</v-btn>
             </template>
           </v-alert>
@@ -74,14 +74,14 @@
     <!-- Another tab or window loaded this game: this one stops playing it until the player takes it back -->
     <v-snackbar :model-value="sessionTakenOver && screen === 'game'" color="warning" :timeout="-1" location="top">
       This game is now being played in another tab or window.
-      <template v-slot:actions>
+      <template #actions>
         <v-btn variant="text" @click="takeBackSession">Play here</v-btn>
         <v-btn variant="text" @click="backToSelection">Back to games</v-btn>
       </template>
     </v-snackbar>
     <v-snackbar v-model="errorSnackbar" color="error" :timeout="6000" location="top">
       {{ errorMessage }}
-      <template v-slot:actions>
+      <template #actions>
         <v-btn variant="text" @click="errorSnackbar = false">Close</v-btn>
       </template>
     </v-snackbar>
@@ -206,7 +206,7 @@ const resetGame = () => {
 
 const backToSelection = () => {
   resetGame();
-  if (route.params.gameId) router.push("/");
+  if (route.params.gameId) void router.push("/");
 };
 
 /**
@@ -285,7 +285,7 @@ const loadGame = async (gameId: string) => {
     return;
   }
   screen.value = "game";
-  if (route.params.gameId !== gameId) router.push(`/game/${gameId}`);
+  if (route.params.gameId !== gameId) void router.push(`/game/${gameId}`);
   await scrollToBottom(true);
 };
 
@@ -322,7 +322,7 @@ watch(sessionTakenOver, (taken) => {
 
 // Once a new game has an id, put it in the URL so a refresh returns to it
 watch(currentGameId, (id) => {
-  if (id && screen.value === "game" && route.params.gameId !== id) router.replace(`/game/${id}`);
+  if (id && screen.value === "game" && route.params.gameId !== id) void router.replace(`/game/${id}`);
 });
 
 // Both routes use this view, so browser back/forward changes the gameId prop without
@@ -331,7 +331,7 @@ watch(
   () => props.gameId,
   (id) => {
     if (id) {
-      if (id !== requestedGameId && id !== currentGameId.value) loadGame(id);
+      if (id !== requestedGameId && id !== currentGameId.value) void loadGame(id);
     } else if (screen.value === "game") {
       resetGame();
     }
@@ -385,7 +385,7 @@ const sendAudioCommand = async (audio: Blob) => {
 onMounted(async () => {
   // Follow new text as it arrives, unless the player has scrolled up to read
   setScrollCallback(() => {
-    scrollToBottom();
+    void scrollToBottom();
   });
   setPlayBackgroundMusicCallback(playBackgroundMusic);
   setPlayAudioNarrationCallback(playNarration);
@@ -402,7 +402,7 @@ onMounted(async () => {
   // A game's link opens the game (unless a navigation while connecting already has); otherwise the intro waits
   if (props.gameId && props.gameId !== requestedGameId) {
     log(`Found game ID in URL: ${props.gameId}`);
-    loadGame(props.gameId);
+    void loadGame(props.gameId);
   }
 });
 </script>

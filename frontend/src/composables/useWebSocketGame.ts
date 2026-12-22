@@ -134,7 +134,7 @@ export function useWebSocketGame() {
 
   const scroll = () => {
     const callback = scrollCallback;
-    if (callback) nextTick(callback);
+    if (callback) void nextTick(callback);
   };
 
   const showError = (text: string) => {

@@ -15,9 +15,9 @@
       class="game-input"
       autofocus
     >
-      <template v-slot:append-inner>
+      <template #append-inner>
         <v-tooltip text="Hold to capture speech" location="top">
-          <template v-slot:activator="{ props: tooltip }">
+          <template #activator="{ props: tooltip }">
             <button
               v-bind="tooltip"
               type="button"
@@ -43,7 +43,7 @@
           </template>
         </v-tooltip>
         <v-tooltip text="Submit text command" location="top">
-          <template v-slot:activator="{ props: tooltip }">
+          <template #activator="{ props: tooltip }">
             <v-btn
               v-bind="tooltip"
               @click="emit('submit')"

@@ -1,7 +1,7 @@
 <template>
   <div class="audio-controls">
     <v-tooltip text="Back to Adventure Selection" location="bottom">
-      <template v-slot:activator="{ props }">
+      <template #activator="{ props }">
         <v-btn
           v-bind="props"
           @click="emit('back')"
@@ -26,7 +26,7 @@
       "
       location="bottom"
     >
-      <template v-slot:activator="{ props }">
+      <template #activator="{ props }">
         <v-btn
           v-bind="props"
           @click="imageAvailable && (imageGeneration = !imageGeneration)"
@@ -53,7 +53,7 @@
       "
       location="bottom"
     >
-      <template v-slot:activator="{ props }">
+      <template #activator="{ props }">
         <v-btn
           v-bind="props"
           @click="musicAvailable && (backgroundMusic = !backgroundMusic)"
@@ -76,7 +76,7 @@
       "
       location="bottom"
     >
-      <template v-slot:activator="{ props }">
+      <template #activator="{ props }">
         <v-btn
           v-bind="props"
           @click="ttsAvailable && (narration = !narration)"

@@ -17,8 +17,8 @@ class SessionManagerSpec extends AnyFunSuite with Matchers {
   test("a game has one session: registering a second joins the first") {
     val manager = new SessionManager()
     val first = session("s1", "game-1")
-    manager.registerOrJoin(first)(identity) shouldBe theSameInstanceAs(first)
-    manager.registerOrJoin(session("s2", "game-1"))(identity) shouldBe theSameInstanceAs(first)
+    manager.registerOrJoin(first)(identity) shouldBe Some(first)
+    manager.registerOrJoin(session("s2", "game-1"))(identity) shouldBe Some(first)
     manager.getSession("s2") shouldBe None
     manager.sessionForGame("game-1") shouldBe Some(first)
   }
@@ -32,6 +32,25 @@ class SessionManagerSpec extends AnyFunSuite with Matchers {
     s.ended shouldBe true
     manager.getSession("s1") shouldBe None
     manager.joinGame("game-1")(identity) shouldBe None
+  }
+
+  test("a game being deleted gets no session until every deletion of it is over") {
+    val manager = new SessionManager()
+    val s = session("s1", "game-1")
+    manager.createSession(s)
+    def load() = manager.registerOrJoin(session("s2", "game-1"))(_.id)
+
+    manager.beginDeletion("game-1") shouldBe Some(s)
+    s.ended shouldBe true
+    manager.beginDeletion("game-1") shouldBe None
+    load() shouldBe None
+    manager.endDeletion("game-1")
+    manager.isBeingDeleted("game-1") shouldBe true
+    load() shouldBe None
+    manager.count shouldBe 0
+    manager.endDeletion("game-1")
+    manager.isBeingDeleted("game-1") shouldBe false
+    load() shouldBe Some("s2")
   }
 
   test("a new session whose session or game id is taken is refused, and the first is kept") {

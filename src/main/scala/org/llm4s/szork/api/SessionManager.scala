@@ -102,6 +102,8 @@ class SessionManager {
   private val sessions = TrieMap[String, GameSession]()
   // The session playing each game
   private val games = TrieMap[String, GameSession]()
+  // The games being deleted, with how many deletions of each are under way
+  private val deletions = TrieMap[String, Int]()
 
   def getSession(sessionId: String): Option[GameSession] = sessions.get(sessionId)
 
@@ -140,13 +142,30 @@ class SessionManager {
   }
 
   /** Registers `session` for its game unless the game already has a session; then runs `f` on the game's session, which
-    * is `session` only if it was registered.
+    * is `session` only if it was registered. None, registering nothing, if the game is being deleted.
     */
-  def registerOrJoin[A](session: GameSession)(f: GameSession => A): A = synchronized {
-    val live = games.getOrElseUpdate(session.gameId, session)
-    if (live eq session) sessions(session.id) = session
-    f(live)
+  def registerOrJoin[A](session: GameSession)(f: GameSession => A): Option[A] = synchronized {
+    Option.when(!isBeingDeleted(session.gameId)) {
+      val live = games.getOrElseUpdate(session.gameId, session)
+      if (live eq session) sessions(session.id) = session
+      f(live)
+    }
   }
+
+  /** Removes the game's session as [[removeGame]] does, and lets it have no other until [[endDeletion]] is called, once
+    * for each call of this.
+    */
+  def beginDeletion(gameId: String): Option[GameSession] = synchronized {
+    deletions(gameId) = deletions.getOrElse(gameId, 0) + 1
+    removeGame(gameId)
+  }
+
+  /** Says that a deletion of the game is over, whether or not it succeeded. */
+  def endDeletion(gameId: String): Unit = synchronized {
+    deletions.updateWith(gameId)(_.map(_ - 1).filter(_ > 0)): Unit
+  }
+
+  def isBeingDeleted(gameId: String): Boolean = deletions.contains(gameId)
 
   /** Removes the session playing `gameId`, ends it and returns it. */
   def removeGame(gameId: String): Option[GameSession] = synchronized {

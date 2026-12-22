@@ -266,16 +266,23 @@ class TypedWebSocketServer(
     * turn and its save, say) is done; tasks still queued behind it are dropped, so the session saves nothing after
     * `body`. The session's connection is detached.
     */
-  def endGame[A](gameId: String)(body: => A): Future[A] = endSession(gameId, notice = None)(body)
+  def endGame[A](gameId: String)(body: => A): Future[A] =
+    endSession(gameId, sessionManager.removeGame(gameId), notice = None)(body)
 
   /** Ends the game's session as [[endGame]] does, and runs `delete` when its turn in progress is done; the connection
-    * playing the game is told with [[GameDeletedMessage]], so the player is not left sending commands to it.
+    * playing the game is told with [[GameDeletedMessage]], so the player is not left sending commands to it. The game
+    * cannot be loaded until the deletion is over (nor after it, unless it failed).
     */
   def deleteGame[A](gameId: String)(delete: => A): Future[A] =
-    endSession(gameId, notice = Some(GameDeletedMessage(gameId)))(delete)
+    endSession(gameId, sessionManager.beginDeletion(gameId), notice = Some(GameDeletedMessage(gameId)))(delete)
+      .andThen(_ => sessionManager.endDeletion(gameId))(using ExecutionContext.parasitic)
 
-  private def endSession[A](gameId: String, notice: Option[ServerMessage])(body: => A): Future[A] =
-    sessionManager.removeGame(gameId) match {
+  /** Whether a deletion of the game is under way, perhaps waiting for its turn in progress. */
+  def isBeingDeleted(gameId: String): Boolean = sessionManager.isBeingDeleted(gameId)
+
+  private def endSession[A](gameId: String, removed: Option[GameSession], notice: Option[ServerMessage])(
+    body: => A): Future[A] =
+    removed match {
       case None => Future(body)(using workEC)
       case Some(session) =>
         notice.foreach(sendTo(session, _))
@@ -424,13 +431,24 @@ class TypedWebSocketServer(
 
             val loaded = makeSession(request.gameId, sessionId, engine, gameState.theme, gameState.artStyle, features)
             // Another load of this game may have registered a session meanwhile; if so, this one joins it
-            val session = sessionManager.registerOrJoin(loaded) { s =>
-              attach(conn, s); s
-            }
-            if (session ne loaded) sendLiveGame(session, features)
-            else {
-              send(conn, gameLoaded(session))
-              sendEnding(session)
+            val registered = sessionManager
+              .registerOrJoin(loaded) { s =>
+                // The game may have been deleted since its save was read
+                if ((s eq loaded) && !StepPersistence.gameExists(s.gameId)) {
+                  sessionManager.removeSession(s.id)
+                  None
+                } else {
+                  attach(conn, s)
+                  Some(s)
+                }
+              }
+              .flatten
+            registered match {
+              case None => send(conn, ErrorMessage("Failed to load game", Some("This game is being deleted.")))
+              case Some(session) if session ne loaded => sendLiveGame(session, features)
+              case Some(session) =>
+                send(conn, gameLoaded(session))
+                sendEnding(session)
             }
         }
     }

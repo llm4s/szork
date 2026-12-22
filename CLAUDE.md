@@ -60,15 +60,16 @@ Copy `.env.example` to `.env` and fill in keys (the README has the full variable
 
 ### Core Components
 
-**api/SzorkApp.scala** - `SzorkApp` is the server, built from an injected `SzorkConfig`, LLM client, `Capabilities`
-and `EngineFactory` (so tests start a whole server with scripted LLMs): the WebSocket server with separate thread pools
-for session work, images and music, and the HTTP API on Undertow. Every HTTP request first passes `SzorkApp.refusal`:
-its `Host` must be a loopback name or `SZORK_HOST` on `SZORK_PORT`, or one `SZORK_ALLOWED_HOSTS` adds (DNS rebinding);
-an `Origin`, if it has one, must be in `SZORK_ALLOWED_ORIGINS`; its body at most 1 MB. **api/SzorkRoutes.scala** - the
-Cask routes: feature flags, saved-game list/delete, the adventure library, theme validation (**api/ThemeValidator.scala**)
-and adventure generation. **api/GameChoices.scala** - `GameTheme` and `ArtStyle`. **api/SzorkServer.scala** - the `main`:
-it loads the config, refuses to start (exit 1, reasons in the log) on an unusable port, an unknown
-`SZORK_LLM_PROVIDER` or `SZORK_REASONING_EFFORT`, or no LLM (`SzorkConfig.validate`), and starts `SzorkApp.fromConfig`.
+**api/SzorkApp.scala** - `SzorkApp` is the server, built from an injected `SzorkConfig`, LLM client, `Capabilities` and
+`EngineFactory` (so tests start a whole server with scripted LLMs): the WebSocket server with separate thread pools for
+session work, images, music and speech, and the HTTP API on Undertow. Every HTTP request first passes
+`SzorkApp.refusal`: its `Host` must be a loopback name or `SZORK_HOST` on `SZORK_PORT`, or one `SZORK_ALLOWED_HOSTS`
+adds (DNS rebinding); an `Origin`, if it has one, must be in `SZORK_ALLOWED_ORIGINS`; its body at most 1 MB.
+**api/SzorkRoutes.scala** - the Cask routes: feature flags, saved-game list/delete, the adventure library, theme
+validation (**api/ThemeValidator.scala**) and adventure generation. **api/GameChoices.scala** - `GameTheme` and
+`ArtStyle`. **api/SzorkServer.scala** - the `main`: it loads the config, refuses to start (exit 1, reasons in the log)
+on an unusable port, an unknown `SZORK_LLM_PROVIDER` or `SZORK_REASONING_EFFORT`, or no LLM (`SzorkConfig.validate`),
+and starts `SzorkApp.fromConfig`.
 
 **api/SzorkConfig.scala** - The one reader of `SZORK_*` settings (`SzorkConfig.load`); everything else is handed the
 values it needs. The LLM providers and their default models are llm4s named provider sections in
@@ -83,13 +84,13 @@ client input (`MaxCommandChars`, `MaxAudioBytes`, `MaxThemeChars`, `MaxOutlineCh
 `SerialExecutor`; sessions survive reconnects (`resumeSession`; `sessionResumed` says `turnInProgress`) and expire when
 idle. A session that ends (expired, or its game deleted - its player gets `gameDeleted`) drops the work still queued on
 it. A command beyond `MaxPendingTurns` running or waiting is refused. Pictures and music are made on their own pools and
-reported with `imageReady`/`musicReady` or `mediaFailed`; an answer's speech is made on the work pool, off the session's
-executor, and sent as `narrationReady` unless a newer answer has overtaken it (one that fails is only logged). None of
-them holds up the answer, its save or the next command. A save that fails is told to the player with `saveFailed` (once,
-until a save succeeds); a new game whose first save failed is created by the next turn's save, while a game whose files
-have gone since (it was deleted) is never written again. Refuses browser origins outside `SZORK_ALLOWED_ORIGINS`. Errors
-are logged with `message` and sent to the player as `userMessage` (**error/SzorkError.scala**), never a provider's text
-or a path.
+reported with `imageReady`/`musicReady` or `mediaFailed`; an answer's speech is made on a pool of its own too and sent
+as `narrationReady`, unless a newer answer has overtaken it (then it is not made, if it has not been started; one that
+fails is only logged). None of them holds up the answer, its save or the next command. A save that fails is told to the
+player with `saveFailed` (once, until a save succeeds); a new game whose first save failed is created by the next turn's
+save, while a game whose files have gone since (it was deleted) is never written again. Refuses browser origins outside
+`SZORK_ALLOWED_ORIGINS`. Errors are logged with `message` and sent to the player as `userMessage`
+(**error/SzorkError.scala**), never a provider's text or a path.
 `websocket/protocol/WebSocketProtocol.scala` defines the messages and the `{type, data}` wire format (`ProtocolCodec`);
 every message about a turn returns the `turnId` its command was sent with, so the page can tell a late answer;
 keep `frontend/src/types/WebSocketProtocol.ts` in sync.

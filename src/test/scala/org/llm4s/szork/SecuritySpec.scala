@@ -74,6 +74,7 @@ class SecuritySpec extends AnyFunSuite with Matchers {
       workPool = pool,
       mediaEC = ExecutionContext.fromExecutor(pool),
       musicEC = ExecutionContext.fromExecutor(pool),
+      speechEC = ExecutionContext.fromExecutor(pool),
       autoSave = false,
       allowedOrigins = Some(Set("http://localhost:3090"))
     )

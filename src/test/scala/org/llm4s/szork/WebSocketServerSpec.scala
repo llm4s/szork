@@ -130,6 +130,7 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     workPool = workPool,
     mediaEC = ExecutionContext.fromExecutor(mediaPool),
     musicEC = ExecutionContext.fromExecutor(mediaPool),
+    speechEC = ExecutionContext.fromExecutor(mediaPool),
     autoSave = false,
     library = Some(library)
   )

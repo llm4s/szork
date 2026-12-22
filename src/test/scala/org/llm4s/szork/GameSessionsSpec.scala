@@ -20,8 +20,8 @@ import org.llm4s.szork.spi.{MusicClient, TTSClient}
 import org.llm4s.szork.stubs.{DmAnswers, FakeImageClient, LocalServer, ScriptedDm}
 import org.llm4s.szork.websocket.TypedWebSocketServer
 
-/** Session lifecycle over real connections, with saves on: one session per game, ending a game's session, music on its
-  * own pool, and what clients are told when a request fails.
+/** Session lifecycle over real connections, with saves on: one session per game, ending a game's session, music and
+  * speech on their own pools, and what clients are told when a request fails.
   */
 class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
 
@@ -31,10 +31,13 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     try s.getLocalPort
     finally s.close()
   }
-  private val workPool = Executors.newFixedThreadPool(4)
+  private val workThreads = 4
+  private val workPool = Executors.newFixedThreadPool(workThreads)
   // One media thread: a blocked music job on it would hold up every image
   private val mediaPool = Executors.newFixedThreadPool(1)
   private val musicPool = Executors.newFixedThreadPool(2)
+  private val speechThreads = 2
+  private val speechPool = Executors.newFixedThreadPool(speechThreads)
 
   // Music generation waits for this gate, so a test can hold it "in progress"
   @volatile private var musicGate = new CountDownLatch(0)
@@ -48,9 +51,12 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
 
   // Speech waits for this gate too. Its "audio" is the text it speaks, unless the game's theme is "hoarse", when it fails
   @volatile private var speechGate = new CountDownLatch(0)
+  // The texts whose speech was started, and those whose speech was finished
+  private val asked = new java.util.concurrent.ConcurrentLinkedQueue[String]()
   private val spoken = new java.util.concurrent.ConcurrentLinkedQueue[String]()
   private final class GatedTTSClient(fails: Boolean) extends TTSClient {
     override def synthesizeToBase64(text: String, voice: String): SzorkResult[String] = {
+      asked.add(text)
       speechGate.await(30, TimeUnit.SECONDS)
       spoken.add(text)
       if (fails) Left(AudioGenerationError("speech provider down")) else Right(text)
@@ -87,6 +93,7 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     workPool = workPool,
     mediaEC = ExecutionContext.fromExecutor(mediaPool),
     musicEC = ExecutionContext.fromExecutor(musicPool),
+    speechEC = ExecutionContext.fromExecutor(speechPool),
     autoSave = true
   )
 
@@ -121,6 +128,7 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     workPool = workPool,
     mediaEC = ExecutionContext.fromExecutor(mediaPool),
     musicEC = ExecutionContext.fromExecutor(musicPool),
+    speechEC = ExecutionContext.fromExecutor(speechPool),
     autoSave = true,
     sessionTtlMillis = 0
   )
@@ -144,6 +152,7 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     workPool.shutdownNow()
     mediaPool.shutdownNow()
     musicPool.shutdownNow()
+    speechPool.shutdownNow()
     deleteRecursively(saveRoot)
   }
 
@@ -421,12 +430,15 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     Iterator.continually(c.received.poll(10, TimeUnit.SECONDS)).map(_("type").str).takeWhile(_ != "pong").toList
   }
 
+  private def clearSpeech(): Unit = { asked.clear(); spoken.clear() }
+
   test("the answer, its picture, its save and the next command do not wait for the narration") {
     speechGate = new CountDownLatch(1)
-    spoken.clear()
+    clearSpeech()
     val c = connect()
     val (_, gameId) = startGame(c) // returns once the game is saved
     c.await("imageReady")
+    eventually(asked.size == 1)
     c.sendJson("type" -> "streamCommand", "command" -> "go north")
     val answer = c.await("streamComplete")("data")
     c.await("imageReady")
@@ -443,6 +455,34 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     c.close()
   }
 
+  test("turns go on while every speech thread is stuck, and speech no longer wanted when its turn comes is not made") {
+    speechGate = new CountDownLatch(1)
+    clearSpeech()
+    val c = connect()
+    def look(): ujson.Value = {
+      c.sendJson("type" -> "streamCommand", "command" -> "look")
+      c.await("streamComplete")("data")
+    }
+    startGame(c)
+    eventually(asked.size == 1)
+    (2 to speechThreads).foreach { started =>
+      look()
+      eventually(asked.size == started)
+    }
+
+    // Speech now waits: that of a game which is then deleted, and that of more answers than there are work threads
+    val other = connect()
+    val (_, deleted) = startGame(other)
+    Await.result(server.deleteGame(deleted)(()), 10.seconds)
+    (1 to workThreads).foreach(_ => look())
+    val last = look()
+
+    speechGate.countDown()
+    c.await("narrationReady")("data")("messageIndex").num shouldBe last("messageIndex").num
+    asked.size shouldBe speechThreads + 1 // those that were stuck, and the last answer's
+    Seq(c, other).foreach(_.close())
+  }
+
   test("a refusal's narration is not mistaken for that of the answer before it, whose message index it shares") {
     speechGate = new CountDownLatch(1)
     val c = connect()
@@ -455,10 +495,11 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
   }
 
   test("speech that fails leaves the turn as it is, and a turn that failed is not spoken") {
-    spoken.clear()
+    clearSpeech()
     val c = connect()
     c.sendJson("type" -> "newGame", "theme" -> "hoarse", "music" -> false)
     val opening = c.await("gameStarted")("data")("text").str
+    eventually(spoken.size == 1)
     c.sendJson("type" -> "streamCommand", "command" -> "go north")
     val answer = c.await("streamComplete")("data")("text").str
     eventually(spoken.size == 2)
@@ -471,9 +512,10 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
 
   test("narration finished after its game was deleted is not sent") {
     speechGate = new CountDownLatch(1)
-    spoken.clear()
+    clearSpeech()
     val c = connect()
     val (_, gameId) = startGame(c)
+    eventually(asked.size == 1)
     Await.result(server.deleteGame(gameId)(()), 10.seconds)
     c.await("gameDeleted")
     speechGate.countDown()
@@ -483,7 +525,7 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
   }
 
   test("a game that asked for no narration is not spoken") {
-    spoken.clear()
+    clearSpeech()
     val c = connect()
     c.sendJson("type" -> "newGame", "theme" -> "caves", "tts" -> false)
     c.await("gameStarted")

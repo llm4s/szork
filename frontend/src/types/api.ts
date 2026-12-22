@@ -84,7 +84,8 @@ export interface SavedGameSummary {
 export type GamesResponse = { status: "success"; games: SavedGameSummary[] } | { status: "error"; message?: string };
 
 /** The `DELETE /api/game/:gameId` response. */
-export type DeleteGameResponse = { status: "success"; message: string } | { status: "error"; error: string };
+export type DeleteGameResponse =
+  { status: "success"; message: string } | { status: "pending"; message: string } | { status: "error"; error: string };
 
 /** The `/api/adventures` response. */
 export type AdventuresResponse = { status: "success"; adventures: AdventureSummary[] } | { status: "error" };

@@ -97,6 +97,7 @@ export function useWebSocketGame() {
   let scrollCallback: (() => void) | null = null;
   let playBackgroundMusicCallback: ((musicSource: string, mood: string) => void) | null = null;
   let playAudioNarrationCallback: ((audioBase64: string) => void) | null = null;
+  let stopAudioNarrationCallback: (() => void) | null = null;
   // From asking for a game (new or loaded) until leaving it: messages about a game are ignored outside one,
   // so a late answer or picture after the player went back to the menu changes nothing
   let playing = false;
@@ -278,7 +279,6 @@ export function useWebSocketGame() {
       lastMessageIndex = data.messageIndex;
       applyFlags(data);
       messages.value.push(responseMessage(data.text, data.messageIndex, data.hasImage, data.scene));
-      if (data.audio) playAudioNarration(data.audio);
       scroll();
     });
 
@@ -382,6 +382,8 @@ export function useWebSocketGame() {
     });
 
     onGame("streamComplete", ({ data }) => {
+      // This answer's speech comes later: the last one's must not go on over it until then
+      if (stopAudioNarrationCallback) stopAudioNarrationCallback();
       lastMessageIndex = data.messageIndex;
       const streaming = currentStreamingMessage.value;
       if (streaming) {
@@ -395,7 +397,6 @@ export function useWebSocketGame() {
         messages.value.push(responseMessage(data.text, data.messageIndex, data.hasImage, data.scene));
       }
       endStreaming();
-      if (data.audio) playAudioNarration(data.audio);
       scroll();
     });
 
@@ -420,6 +421,12 @@ export function useWebSocketGame() {
       const source = data.url ?? (data.music ? `data:audio/mpeg;base64,${data.music}` : undefined);
       // Played, not kept: holding every track's base64 would grow memory for the whole session
       if (source && playBackgroundMusicCallback) playBackgroundMusicCallback(source, data.mood);
+    });
+
+    onGame("narrationReady", ({ data }) => {
+      // Only the latest answer is spoken, and not once the words of the next one are appearing
+      if (data.messageIndex !== lastMessageIndex || currentStreamingMessage.value?.text) return;
+      if (playAudioNarrationCallback) playAudioNarrationCallback(data.audio);
     });
 
     onGame("mediaFailed", ({ data }) => {
@@ -559,10 +566,6 @@ export function useWebSocketGame() {
     connectionState.value = "closed";
   };
 
-  const playAudioNarration = (audioBase64: string) => {
-    if (playAudioNarrationCallback) playAudioNarrationCallback(audioBase64);
-  };
-
   // The composable can also be used outside a component (e.g. in tests)
   if (getCurrentInstance()) {
     onUnmounted(() => {
@@ -581,6 +584,10 @@ export function useWebSocketGame() {
 
   const setPlayAudioNarrationCallback = (callback: (audioBase64: string) => void) => {
     playAudioNarrationCallback = callback;
+  };
+
+  const setStopAudioNarrationCallback = (callback: () => void) => {
+    stopAudioNarrationCallback = callback;
   };
 
   return {
@@ -617,6 +624,7 @@ export function useWebSocketGame() {
     setScrollCallback,
     setPlayBackgroundMusicCallback,
     setPlayAudioNarrationCallback,
+    setStopAudioNarrationCallback,
 
     log,
     // Error toast

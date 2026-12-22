@@ -360,7 +360,7 @@ class AdventureLibrarySpec extends AnyFunSuite with Matchers {
     engine.generateBackgroundMusic(entrance, None).map(_._2) shouldBe Some("exploration")
 
     // The hall was never baked, and its mood has no track: nothing is promised
-    engine.processCommand("go north", generateAudio = false).isRight shouldBe true
+    engine.processCommand("go north").isRight shouldBe true
     val hall = engine.getCurrentScene.get
     engine.canPicture(hall) shouldBe false
     engine.generateSceneImage(hall, None) shouldBe None
@@ -378,7 +378,7 @@ class AdventureLibrarySpec extends AnyFunSuite with Matchers {
         Reply.text(DmAnswers.scene("You break into a crypt.", "crypt", "Hidden Crypt", Seq("up" -> "cavern_entrance")))
       }
     )
-    engine.processCommand("dig", generateAudio = false).isRight shouldBe true
+    engine.processCommand("dig").isRight shouldBe true
 
     engine.generateSceneImage(engine.getCurrentScene.get, None).get shouldBe a[MediaRef.Inline]
     images.prompts.get(0) should include("A view of Hidden Crypt")
@@ -403,10 +403,10 @@ class AdventureLibrarySpec extends AnyFunSuite with Matchers {
     )
     engine.imageUpdateLastTurn shouldBe None
 
-    engine.processCommand("examine wall", generateAudio = false).isRight shouldBe true
+    engine.processCommand("examine wall").isRight shouldBe true
     engine.imageUpdateLastTurn shouldBe None
 
-    engine.processCommand("light the brazier", generateAudio = false).isRight shouldBe true
+    engine.processCommand("light the brazier").isRight shouldBe true
     engine.locationChangedLastTurn shouldBe false
     val update = engine.imageUpdateLastTurn
     update shouldBe Some("The cave mouth glows with firelight")
@@ -418,7 +418,7 @@ class AdventureLibrarySpec extends AnyFunSuite with Matchers {
     images.prompts.get(0) should include("glows with firelight")
     library.list.head.images shouldBe 0
 
-    engine.processCommand("examine wall", generateAudio = false).isRight shouldBe true
+    engine.processCommand("examine wall").isRight shouldBe true
     engine.imageUpdateLastTurn shouldBe None
   }
 

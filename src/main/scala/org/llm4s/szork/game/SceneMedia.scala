@@ -11,8 +11,8 @@ import org.slf4j.LoggerFactory
   *
   * A place is drawn once and keeps its picture ([[image]]); music is one track per mood, shared by every game
   * ([[music]]). A missing client or a failed generation yields `None`: the game plays on without that medium. Nothing
-  * here reads the game's mutable state (the adventure and outline are looked up when a picture is asked for), so images
-  * and music can be generated while the next turn is in progress.
+  * here reads the game's mutable state (the adventure and outline are looked up when a picture is asked for), so all of
+  * it can be generated while the next turn is in progress.
   *
   * The `library` keeps the pictures of a library adventure's locations and the mood tracks (None: pictures are made for
   * this game alone, and a mood's track each time it is asked for); `adventure` is the id of the library adventure this

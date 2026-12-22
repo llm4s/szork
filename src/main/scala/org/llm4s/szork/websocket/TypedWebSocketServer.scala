@@ -33,7 +33,7 @@ import org.llm4s.szork.media.MediaRef
   * @param address
   *   Address to listen on
   * @param workPool
-  *   Runs session work (each session's tasks in order) and other blocking handlers
+  *   Runs session work (each session's tasks in order), narration and other blocking handlers
   * @param mediaEC
   *   Runs image generation
   * @param musicEC
@@ -349,7 +349,6 @@ class TypedWebSocketServer(
     runFor(session) {
       engine.initialize() match {
         case Right(text) =>
-          val audio = if (features.tts) engine.narrate(text) else None
           val turn = turnMedia(session, imageWanted = true)
           sendTo(
             session,
@@ -360,7 +359,6 @@ class TypedWebSocketServer(
               text = text,
               messageIndex = turn.messageIndex,
               scene = engine.getCurrentScene.map(convertScene),
-              audio = audio,
               hasImage = turn.hasImage,
               hasMusic = turn.hasMusic,
               ttsEnabled = features.tts,
@@ -369,7 +367,7 @@ class TypedWebSocketServer(
               musicEnabled = features.music
             )
           )
-          startMedia(session, turn)
+          startMedia(session, turn, text)
           if (features.autoSave) saveInitialStep(session, text, outline)
 
         case Left(error) =>
@@ -500,7 +498,6 @@ class TypedWebSocketServer(
     val endedBefore = session.engine.ending
     session.engine.processCommand(
       request.command,
-      generateAudio = session.features.tts,
       onTextChunk = Some { chunk =>
         chunkCount += 1
         sendTo(session, TextChunkMessage(chunk, chunkCount))
@@ -517,7 +514,6 @@ class TypedWebSocketServer(
             totalChunks = chunkCount,
             duration = duration,
             scene = response.scene.map(convertScene),
-            audio = response.audioBase64,
             hasImage = turn.hasImage,
             hasMusic = turn.hasMusic
           )
@@ -603,7 +599,7 @@ class TypedWebSocketServer(
     session.engine.popValidationIssues().foreach { issues =>
       logger.warn(s"[${session.id}] Response issues: ${issues.mkString("; ")}")
     }
-    startMedia(session, turn)
+    startMedia(session, turn, response.text)
     if (session.features.autoSave && !response.refused) {
       session.engine.incrementStepNumber()
       val stepData = session.engine.createStepData(
@@ -621,7 +617,8 @@ class TypedWebSocketServer(
 
   // ============= Media =============
 
-  private def startMedia(session: GameSession, turn: TurnMedia): Unit = {
+  private def startMedia(session: GameSession, turn: TurnMedia, text: String): Unit = {
+    if (session.features.tts) startNarration(session, turn.messageIndex, text)
     turn.pictured.foreach { scene =>
       deliverMedia(session, turn.messageIndex, MediaKind.Image, mediaEC) {
         session.engine.generateSceneImage(scene, Some(session.gameId), turn.imageUpdate).map {
@@ -638,6 +635,22 @@ class TypedWebSocketServer(
         }
       }
     }
+  }
+
+  /** Speaks an answer's `text`, off the session's executor. Speech that a newer answer has overtaken is not sent: the
+    * page tells them apart by message index, but a refused command's answer has the index of the one before it. Speech
+    * that fails is only logged, as the player has the text.
+    */
+  private def startNarration(session: GameSession, messageIndex: Int, text: String): Unit = {
+    val narration = new Object
+    session.latestNarration = narration
+    Future(session.engine.narrate(text))(using workEC).onComplete {
+      case Success(audio) =>
+        audio
+          .filter(_ => session.latestNarration eq narration)
+          .foreach(a => sendTo(session, NarrationReadyMessage(messageIndex, a)))
+      case Failure(e) => logger.error(s"[${session.id}] Narration failed", e)
+    }(using ExecutionContext.parasitic)
   }
 
   /** Generates media on `ec`; the client gets the result, or a failure notice so it stops waiting. */

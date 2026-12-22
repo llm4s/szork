@@ -73,6 +73,9 @@ final class GameSession(
   /** Why the last save failed, as the player was told, if it did. Changed only by the session's own tasks. */
   @volatile var saveFailure: Option[String] = None
 
+  /** Identifies the narration of the latest answer, which is the only one still worth sending. */
+  @volatile var latestNarration: AnyRef = new Object
+
   // Turns running or waiting on `executor`
   private val pendingTurns = new java.util.concurrent.atomic.AtomicInteger(0)
 

@@ -187,16 +187,13 @@ class GameEngine(
     *
     * @param command
     *   Player's text command
-    * @param generateAudio
-    *   Whether to narrate the response with text-to-speech
     * @param onTextChunk
     *   Receives each piece of narration as it streams, if the turn should stream
     * @return
-    *   The narration, its audio and the current scene, or an error
+    *   The narration and the current scene, or an error
     */
   def processCommand(
     command: String,
-    generateAudio: Boolean = true,
     onTextChunk: Option[String => Unit] = None
   ): SzorkResult[GameResponse] = {
     logger.debug(s"[$sessionId] Processing command (streaming=${onTextChunk.isDefined}): $command")
@@ -205,12 +202,10 @@ class GameEngine(
       case Right(GameEngine.PlayedTurn(_, None)) =>
         // An input guardrail refused the command before the model saw it: the game is as it was, and the Dungeon
         // Master answers in character
-        val audio = if (generateAudio) media.narrate(PlayerInputGuardrail.Refusal) else None
-        Right(GameResponse(PlayerInputGuardrail.Refusal, audio, currentScene, refused = true))
+        Right(GameResponse(PlayerInputGuardrail.Refusal, currentScene, refused = true))
       case Right(GameEngine.PlayedTurn(_, Some(interpreted))) =>
         val outcome = completeTurn(interpreted)
-        val audio = if (generateAudio) media.narrate(outcome.narration) else None
-        Right(GameResponse(outcome.narration, audio, outcome.scene.orElse(currentScene), refused = false))
+        Right(GameResponse(outcome.narration, outcome.scene.orElse(currentScene), refused = false))
 
       case Left(error) =>
         val szorkError = AIError(s"Error processing command: ${error.message}", llmError = Some(error))
@@ -350,7 +345,9 @@ class GameEngine(
     TurnOutcome(interpreted.narration, scene.flatMap(_ => currentScene))
   }
 
-  /** Narrates `text` with the configured text-to-speech client, if there is one. */
+  /** `text` as Base64 speech, if there is a text-to-speech client and it succeeds. It can run while the next turn is in
+    * progress.
+    */
   def narrate(text: String): Option[String] = media.narrate(text)
 
   /** The picture of `scene`'s location: the one it was first shown with, or with `update` (how the place looks now,

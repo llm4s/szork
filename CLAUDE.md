@@ -82,11 +82,14 @@ client input (`MaxCommandChars`, `MaxAudioBytes`, `MaxThemeChars`, `MaxOutlineCh
 **websocket/TypedWebSocketServer.scala** - All gameplay. Each `GameSession` runs its work one task at a time on its own
 `SerialExecutor`; sessions survive reconnects (`resumeSession`; `sessionResumed` says `turnInProgress`) and expire when
 idle. A session that ends (expired, or its game deleted - its player gets `gameDeleted`) drops the work still queued on
-it. A command beyond `MaxPendingTurns` running or waiting is refused. Media generation runs on its own pools and reports
-`imageReady`/`musicReady` or `mediaFailed`. A save that fails is told to the player with `saveFailed` (once, until a save
-succeeds); a new game whose first save failed is created by the next turn's save, while a game whose files have gone
-since (it was deleted) is never written again. Refuses browser origins outside `SZORK_ALLOWED_ORIGINS`. Errors are logged
-with `message` and sent to the player as `userMessage` (**error/SzorkError.scala**), never a provider's text or a path.
+it. A command beyond `MaxPendingTurns` running or waiting is refused. Pictures and music are made on their own pools and
+reported with `imageReady`/`musicReady` or `mediaFailed`; an answer's speech is made on the work pool, off the session's
+executor, and sent as `narrationReady` unless a newer answer has overtaken it (one that fails is only logged). None of
+them holds up the answer, its save or the next command. A save that fails is told to the player with `saveFailed` (once,
+until a save succeeds); a new game whose first save failed is created by the next turn's save, while a game whose files
+have gone since (it was deleted) is never written again. Refuses browser origins outside `SZORK_ALLOWED_ORIGINS`. Errors
+are logged with `message` and sent to the player as `userMessage` (**error/SzorkError.scala**), never a provider's text
+or a path.
 `websocket/protocol/WebSocketProtocol.scala` defines the messages and the `{type, data}` wire format (`ProtocolCodec`);
 keep `frontend/src/types/WebSocketProtocol.ts` in sync.
 

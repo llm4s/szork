@@ -50,8 +50,8 @@ class GameEngineContextWindowSpec extends AnyFunSuite with Matchers {
         case other => other
       }
       val result =
-        if (i % 3 == 0) engine.processCommand(command, generateAudio = false, onTextChunk = Some(_ => ()))
-        else engine.processCommand(command, generateAudio = false)
+        if (i % 3 == 0) engine.processCommand(command, onTextChunk = Some(_ => ()))
+        else engine.processCommand(command)
       withClue(s"turn $i ($command): ") {
         result.isRight shouldBe true
         engine.popValidationIssues() shouldBe None

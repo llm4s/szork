@@ -96,7 +96,6 @@ class ExitGuardSpec extends AnyFunSuite with Matchers {
     val streamed = new StringBuilder()
     val response = engine.processCommand(
       command,
-      generateAudio = false,
       onTextChunk = Option.when(streaming) { (chunk: String) =>
         streamed.append(chunk); ()
       })

@@ -113,9 +113,9 @@ class DmSubagentsSpec extends AnyFunSuite with Matchers with LoneElement {
     val llm = scripted()
     val engine = engineWith(llm)
     engine.initialize().isRight shouldBe true
-    engine.processCommand("greet the hermit", generateAudio = false).isRight shouldBe true
+    engine.processCommand("greet the hermit").isRight shouldBe true
 
-    val response = engine.processCommand("talk to the hermit", generateAudio = false)
+    val response = engine.processCommand("talk to the hermit")
 
     response.map(_.text) shouldBe Right(s"The hermit eyes you and says: $npcSpeech")
     val brief = npcCalls(llm).loneElement.lastUserText.get
@@ -212,7 +212,7 @@ class DmSubagentsSpec extends AnyFunSuite with Matchers with LoneElement {
     val engine = engineWith(llm)
     engine.initialize().isRight shouldBe true
 
-    val response = engine.processCommand("hint", generateAudio = false)
+    val response = engine.processCommand("hint")
 
     response.map(_.text) shouldBe Right(s"A voice whispers: $hintText")
     val brief = hintCalls(llm).loneElement.lastUserText.get
@@ -231,7 +231,7 @@ class DmSubagentsSpec extends AnyFunSuite with Matchers with LoneElement {
     engine.initialize().isRight shouldBe true
     val chunks = ListBuffer.empty[String]
 
-    val response = engine.processCommand("talk to the hermit", generateAudio = false, onTextChunk = Some(chunks += _))
+    val response = engine.processCommand("talk to the hermit", onTextChunk = Some(chunks += _))
 
     response.map(_.text) shouldBe Right(s"The hermit eyes you and says: $npcSpeech")
     chunks.mkString shouldBe response.toOption.get.text
@@ -248,7 +248,7 @@ class DmSubagentsSpec extends AnyFunSuite with Matchers with LoneElement {
     }
     val engine = engineWith(scripted(), tracing = Some(tracing))
     engine.initialize().isRight shouldBe true
-    engine.processCommand("talk to the hermit", generateAudio = false).isRight shouldBe true
+    engine.processCommand("talk to the hermit").isRight shouldBe true
 
     val runs = events.collect { case e: TraceEvent.AgentRunEnded => e }.toList
     val dmRuns = runs.filter(_.agent == GameEngine.AgentId)
@@ -263,7 +263,7 @@ class DmSubagentsSpec extends AnyFunSuite with Matchers with LoneElement {
     val engine = engineWith(llm)
     engine.initialize().isRight shouldBe true
 
-    val response = engine.processCommand("talk to the hermit", generateAudio = false)
+    val response = engine.processCommand("talk to the hermit")
 
     response.map(_.text) shouldBe Right("The hermit says nothing.")
     npcCalls(llm) should have size 2 // its one step: the answer and llm4s's one correction
@@ -276,7 +276,7 @@ class DmSubagentsSpec extends AnyFunSuite with Matchers with LoneElement {
     val engine = engineWith(llm)
     engine.initialize().isRight shouldBe true
 
-    val response = engine.processCommand("talk to the hermit", generateAudio = false)
+    val response = engine.processCommand("talk to the hermit")
 
     response.map(_.text) shouldBe Right("The hermit says nothing.")
     npcCalls(llm) should have size 1
@@ -290,7 +290,7 @@ class DmSubagentsSpec extends AnyFunSuite with Matchers with LoneElement {
     val engine = engineWith(llm)
     engine.initialize().isRight shouldBe true
 
-    engine.processCommand("talk to everyone", generateAudio = false).isRight shouldBe true
+    engine.processCommand("talk to everyone").isRight shouldBe true
 
     npcCalls(llm) should have size DmSubagents.Delegation.maxTasksPerTurn.toLong
     val results = engine.getMessages.collect { case t: ToolMessage => t.content }.takeRight(4)

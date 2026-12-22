@@ -530,14 +530,56 @@ describe("useWebSocketGame", () => {
       messageIndex: 4,
       totalChunks: 1,
       duration: 10,
-      audio: "c3BlZWNo",
       hasImage: false,
       hasMusic: true,
     });
+    latest().receive("narrationReady", { messageIndex: 4, audio: "c3BlZWNo" });
     latest().receive("musicReady", { messageIndex: 4, music: "bXVzaWM=", mood: "calm" });
 
     expect(narration).toHaveBeenCalledWith("c3BlZWNo");
     expect(music).toHaveBeenCalledWith("data:audio/mpeg;base64,bXVzaWM=", "calm");
+  });
+
+  it("plays only the narration of the latest answer, until the next one's words appear", async () => {
+    const game = await startedGame();
+    const narration = vi.fn();
+    const stop = vi.fn();
+    game.setPlayAudioNarrationCallback(narration);
+    game.setStopAudioNarrationCallback(stop);
+
+    // The next command is sent, and its answer has not begun: the player is still reading the last one
+    await game.sendCommand("go north");
+    latest().receive("narrationReady", { messageIndex: 2, audio: "b3BlbmluZw==" });
+    expect(narration.mock.calls).toEqual([["b3BlbmluZw=="]]);
+
+    latest().receive("textChunk", { text: "You go ", chunkNumber: 1 });
+    latest().receive("narrationReady", { messageIndex: 2, audio: "b3BlbmluZw==" });
+    expect(stop).not.toHaveBeenCalled();
+    latest().receive("streamComplete", {
+      text: "You go north.",
+      messageIndex: 4,
+      totalChunks: 1,
+      duration: 10,
+      hasImage: false,
+      hasMusic: false,
+    });
+    latest().receive("narrationReady", { messageIndex: 2, audio: "b3BlbmluZw==" });
+    expect(narration).toHaveBeenCalledTimes(1);
+    expect(stop).toHaveBeenCalledTimes(1); // the last answer's, if it is still playing
+
+    latest().receive("narrationReady", { messageIndex: 4, audio: "bm9ydGg=" });
+    expect(narration).toHaveBeenLastCalledWith("bm9ydGg=");
+  });
+
+  it("does not play the narration of a game the player has left for another", async () => {
+    const game = await startedGame();
+    const narration = vi.fn();
+    game.setPlayAudioNarrationCallback(narration);
+    game.clearMessages();
+    latest().receive("narrationReady", { messageIndex: 2, audio: "b3BlbmluZw==" });
+    await game.loadGame("game-2");
+    latest().receive("narrationReady", { messageIndex: 2, audio: "b3BlbmluZw==" });
+    expect(narration).not.toHaveBeenCalled();
   });
 
   it("shows and plays the adventure library's media from its URLs", async () => {

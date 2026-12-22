@@ -66,7 +66,7 @@ class WorldStateSpec extends AnyFunSuite with Matchers {
       contextWindow = window)
 
   private def run(engine: GameEngine, commands: String*): Unit = commands.foreach { command =>
-    withClue(command)(engine.processCommand(command, generateAudio = false).isRight shouldBe true)
+    withClue(command)(engine.processCommand(command).isRight shouldBe true)
   }
 
   private def exit(world: WorldSnapshot, location: String, direction: String): ExitRecord =
@@ -240,7 +240,7 @@ class WorldStateSpec extends AnyFunSuite with Matchers {
     engine.initialize().isRight shouldBe true
     engine.getCurrentScene.get.items shouldBe Nil
 
-    val taken = engine.processCommand("take lantern", generateAudio = false).toOption.get
+    val taken = engine.processCommand("take lantern").toOption.get
     engine.getCurrentScene.get.items shouldBe List("iron gate (locked)")
     engine.getCurrentScene.get.npcs shouldBe List("Archivist")
     engine.getCurrentScene.get.locationId shouldBe "cavern_entrance"

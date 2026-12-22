@@ -110,11 +110,10 @@ class MusicGeneration(
     def pause(failures: Int): Outcome =
       if (System.nanoTime() >= deadline)
         Outcome.GaveUp(MusicGenerationError("Timeout waiting for music generation", retryable = true))
-      else
-        try {
-          Thread.sleep(poll.pollIntervalMs)
-          next(failures)
-        } catch { case _: InterruptedException => Outcome.Interrupted }
+      else {
+        Thread.sleep(poll.pollIntervalMs)
+        next(failures)
+      }
 
     def next(failures: Int): Outcome =
       pollOnce(key, predictionId) match {
@@ -126,7 +125,9 @@ class MusicGeneration(
         case Left((error, _)) => Outcome.GaveUp(error)
       }
 
-    next(0)
+    // `Try` lets an interrupt through, so one that lands during a poll's request ends up here too
+    try next(0)
+    catch { case _: InterruptedException => Outcome.Interrupted }
   }
 
   /** One poll: the outcome if the prediction has ended (None: still running), or the error and whether it is transient.
@@ -175,7 +176,9 @@ class MusicGeneration(
     }
 
   /** Asks Replicate to cancel `predictionId`; a failure is only logged. */
-  private def cancel(key: Secret, predictionId: String): Unit =
+  private def cancel(key: Secret, predictionId: String): Unit = {
+    // With the thread's interrupt set the request would fail: it is cleared for it, and set again after
+    val interrupted = Thread.interrupted()
     Try(
       requests.post(
         s"$baseUrl/predictions/$predictionId/cancel",
@@ -188,6 +191,8 @@ class MusicGeneration(
       case Success(response) => logger.warn(s"Could not cancel prediction $predictionId: ${response.statusCode}")
       case Failure(e) => logger.warn(s"Could not cancel prediction $predictionId: ${e.getMessage}")
     }
+    if (interrupted) Thread.currentThread().interrupt()
+  }
 
   private def download(audioUrl: String): SzorkResult[String] = {
     logger.info(s"Downloading audio from: $audioUrl")

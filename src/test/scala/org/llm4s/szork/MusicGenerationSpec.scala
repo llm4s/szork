@@ -3,6 +3,7 @@ package org.llm4s.szork
 import org.llm4s.security.Secret
 import org.llm4s.szork.api.{MediaNetworkConfig, MusicPollConfig}
 import org.llm4s.szork.error.{MusicGenerationError, NetworkError}
+import org.llm4s.szork.error.ErrorHandling.SzorkResult
 import org.llm4s.szork.media.MusicGeneration
 import org.llm4s.szork.media.MusicGeneration.MusicMoods
 import org.llm4s.szork.stubs.FakeReplicate
@@ -11,6 +12,7 @@ import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
 
 import java.util.Base64
+import java.util.concurrent.{CountDownLatch, TimeUnit}
 import java.util.concurrent.atomic.AtomicInteger
 
 /** [[MusicGeneration]] against a local stand-in for Replicate: every status the API can answer with, as it goes on the
@@ -132,27 +134,58 @@ class MusicGenerationSpec extends AnyFunSuite with Matchers {
     }
   }
 
+  /** Generates a track on a thread of its own, interrupts it when `ready`, and checks that the prediction is cancelled
+    * and the thread still knows it was interrupted.
+    */
+  private def interruptWhen(generation: MusicGeneration, server: FakeReplicate)(ready: => Boolean) = {
+    @volatile var result: Option[SzorkResult[String]] = None
+    @volatile var interrupted = false
+    val worker = new Thread(() => {
+      result = Some(generation.generate(MusicMoods.MYSTERY))
+      interrupted = Thread.currentThread().isInterrupted
+    })
+    worker.start()
+    val until = System.currentTimeMillis() + 10000
+    while (!ready && System.currentTimeMillis() < until) Thread.sleep(10)
+    worker.interrupt()
+    worker.join(10000)
+
+    worker.isAlive shouldBe false
+    result.map(_.isLeft) shouldBe Some(true)
+    interrupted shouldBe true
+    server.count("POST", "/v1/predictions/p1/cancel") shouldBe 1
+  }
+
   test("an interrupted wait cancels the prediction and keeps the thread's interrupt") {
     FakeReplicate.using(server => route(created, status("processing"), server)) { server =>
-      val generation = music(server, polls = 200, intervalMs = 100)
-      @volatile var result: Option[Either[org.llm4s.szork.error.SzorkError, String]] = None
-      @volatile var interrupted = false
-      val worker = new Thread(() => {
-        result = Some(generation.generate(MusicMoods.MYSTERY))
-        interrupted = Thread.currentThread().isInterrupted
-      })
-      worker.start()
-      // Wait until it is polling, then interrupt it
-      val until = System.currentTimeMillis() + 10000
-      while (server.count("GET", "/v1/predictions/p1") == 0 && System.currentTimeMillis() < until) Thread.sleep(10)
-      worker.interrupt()
-      worker.join(10000)
-
-      worker.isAlive shouldBe false
-      result.get.isLeft shouldBe true
-      interrupted shouldBe true
-      server.count("POST", "/v1/predictions/p1/cancel") shouldBe 1
+      interruptWhen(music(server, polls = 200, intervalMs = 100), server) {
+        server.count("GET", "/v1/predictions/p1") > 0
+      }
     }
+  }
+
+  test("an interrupt during the first poll request cancels the prediction and keeps the thread's interrupt") {
+    val held = new CountDownLatch(1)
+    def hold(): Unit = held.await(10, TimeUnit.SECONDS): Unit
+    try
+      FakeReplicate.using(server => route(created, { hold(); status("processing") }, server)) { server =>
+        interruptWhen(music(server), server)(server.count("GET", "/v1/predictions/p1") > 0)
+      }
+    finally held.countDown()
+  }
+
+  test("an interrupt while a poll's answer is read, as the wait runs out of time, still cancels the prediction") {
+    val (reading, held) = (new CountDownLatch(1), new CountDownLatch(1))
+    val answer = status("processing").copy(beforeBody = () => {
+      Thread.sleep(200) // the headers reach the client, which goes on to read the body
+      reading.countDown()
+      held.await(10, TimeUnit.SECONDS): Unit
+    })
+    try
+      FakeReplicate.using(server => route(created, answer, server)) { server =>
+        interruptWhen(music(server, polls = 0), server)(reading.getCount == 0)
+      }
+    finally held.countDown()
   }
 
   test("audio that cannot be downloaded is an error") {

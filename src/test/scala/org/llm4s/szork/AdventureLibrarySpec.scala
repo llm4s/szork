@@ -315,7 +315,7 @@ class AdventureLibrarySpec extends AnyFunSuite with Matchers {
     music: Option[MusicClient] = None,
     rules: PartialFunction[org.llm4s.llmconnect.model.Conversation, Reply] = PartialFunction.empty): GameEngine = {
     val adventure = library.list.headOption.flatMap(a => library.load(a.id)).get
-    val engine = GameEngine.create(
+    val engine = new GameEngine(
       ScriptedDm(rules),
       sessionId = "library-test",
       artStyle = Some("pixel"),
@@ -438,7 +438,7 @@ class AdventureLibrarySpec extends AnyFunSuite with Matchers {
 
   test("in a game with no library, a mood's track is made inline") {
     val music = new CountingMusic
-    val engine = GameEngine.create(
+    val engine = new GameEngine(
       ScriptedDm(),
       sessionId = "no-library",
       adventureOutline = Some(cavern),

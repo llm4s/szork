@@ -19,7 +19,7 @@ class GameEngineValidationSpec extends AnyFunSuite with Matchers {
       case c if c.messages.exists(m => m.isInstanceOf[UserMessage] && m.content == "enter") =>
         Reply.text(badId)
     }
-    val engine = GameEngine.create(llm, "bad-id")
+    val engine = new GameEngine(llm, "bad-id")
     engine.initialize().isRight shouldBe true
     val (before, messages) = (engine.getCurrentScene, engine.getMessages)
     val callsBefore = llm.callCount
@@ -34,7 +34,7 @@ class GameEngineValidationSpec extends AnyFunSuite with Matchers {
 
   test("llm4s states the output schema in the system prompt, so the game's prompt does not repeat it") {
     val llm = ScriptedDm()
-    GameEngine.create(llm, "schema-prompt").initialize().isRight shouldBe true
+    new GameEngine(llm, "schema-prompt").initialize().isRight shouldBe true
 
     val system = llm.calls.head.messages.collect { case s: SystemMessage => s.content }.mkString("\n")
     system should include("JSON Schema")

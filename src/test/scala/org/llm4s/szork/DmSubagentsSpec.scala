@@ -98,7 +98,7 @@ class DmSubagentsSpec extends AnyFunSuite with Matchers with LoneElement {
     subagents: SubagentSettings = SubagentSettings.default,
     tracing: Option[NoOpTracing] = None
   ): GameEngine =
-    GameEngine.create(
+    new GameEngine(
       llmClient = llm,
       sessionId = "subagents",
       adventureOutline = Some(outline),

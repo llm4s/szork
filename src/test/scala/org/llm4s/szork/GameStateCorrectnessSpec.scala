@@ -28,8 +28,8 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
   )
 
   test("each game has its own inventory") {
-    val a = GameEngine.create(takingLLM(), sessionId = "a")
-    val b = GameEngine.create(takingLLM(), sessionId = "b")
+    val a = new GameEngine(takingLLM(), sessionId = "a")
+    val b = new GameEngine(takingLLM(), sessionId = "b")
     a.initialize().isRight shouldBe true
     a.processCommand("take lamp").isRight shouldBe true
 
@@ -42,13 +42,13 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
   }
 
   test("a restored game keeps its adventure outline in the Dungeon Master's prompt") {
-    val original = GameEngine.create(ScriptedDm(), sessionId = "orig", adventureOutline = Some(outline))
+    val original = new GameEngine(ScriptedDm(), sessionId = "orig", adventureOutline = Some(outline))
     original.initialize().isRight shouldBe true
     val saved = original.getGameState("game-1", None, None)
 
     // Loaded without an outline passed in: the save's outline must still be used, and saved again
     val llm = ScriptedDm()
-    val restored = GameEngine.create(llm, sessionId = "restored")
+    val restored = new GameEngine(llm, sessionId = "restored")
     restored.restoreGameState(saved)
     restored.processCommand("look").isRight shouldBe true
 
@@ -60,7 +60,7 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
   test("a response over the narration length guideline is used, with a warning") {
     val longNarration = "You wade deeper. " * 40 // > 500 characters
     val answer = DmAnswers.simple(longNarration, "cavern_entrance", "wade")
-    val engine = GameEngine.create(fixedAnswerLLM(answer), sessionId = "long")
+    val engine = new GameEngine(fixedAnswerLLM(answer), sessionId = "long")
     engine.initialize().isRight shouldBe true
 
     val response = engine.processCommand("test")
@@ -70,20 +70,20 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
   }
 
   test("a save records the places the world state has visited, and a restored game shows the same scene") {
-    val engine = GameEngine.create(ScriptedDm(), sessionId = "visits")
+    val engine = new GameEngine(ScriptedDm(), sessionId = "visits")
     engine.initialize().isRight shouldBe true
     engine.processCommand("go north").isRight shouldBe true
     val saved = engine.getGameState("game-1", None, None)
     saved.visitedLocations shouldBe Set("cavern_entrance", "hall")
 
-    val restored = GameEngine.create(ScriptedDm(), sessionId = "visits-restored")
+    val restored = new GameEngine(ScriptedDm(), sessionId = "visits-restored")
     restored.restoreGameState(saved)
     restored.getCurrentScene shouldBe engine.getCurrentScene
     restored.getGameState("game-1", None, None).visitedLocations shouldBe saved.visitedLocations
   }
 
   test("scene media is requested only when the player moves to a new location") {
-    val engine = GameEngine.create(ScriptedDm(), sessionId = "media")
+    val engine = new GameEngine(ScriptedDm(), sessionId = "media")
     engine.initialize().isRight shouldBe true
     engine.locationChangedLastTurn shouldBe true // first scene
 
@@ -100,7 +100,7 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
   }
 
   test("each narration is recorded once in the transcript") {
-    val engine = GameEngine.create(ScriptedDm(), sessionId = "transcript")
+    val engine = new GameEngine(ScriptedDm(), sessionId = "transcript")
     engine.initialize().isRight shouldBe true
     engine.processCommand("go north").isRight shouldBe true
 
@@ -116,7 +116,7 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
         calls += 1; super.synthesizeToBase64(text, voice)
       }
     }
-    val engine = GameEngine.create(ScriptedDm(), sessionId = "tts", ttsClient = Some(tts))
+    val engine = new GameEngine(ScriptedDm(), sessionId = "tts", ttsClient = Some(tts))
     engine.initialize().isRight shouldBe true
 
     engine.processCommand("look", onTextChunk = Some(_ => ())).isRight shouldBe true
@@ -124,7 +124,7 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
     engine.narrate("You look around.") shouldBe Some("FAKE_AUDIO_BASE64")
     calls shouldBe 1
 
-    GameEngine.create(ScriptedDm(), sessionId = "no-tts").narrate("Hello") shouldBe None
+    new GameEngine(ScriptedDm(), sessionId = "no-tts").narrate("Hello") shouldBe None
   }
 
   test("narration is spoken in the voice the engine is given") {
@@ -134,7 +134,7 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
         voices :+= voice; super.synthesizeToBase64(text, voice)
       }
     }
-    val engine = GameEngine.create(ScriptedDm(), sessionId = "voice", ttsClient = Some(tts), narrationVoice = "onyx")
+    val engine = new GameEngine(ScriptedDm(), sessionId = "voice", ttsClient = Some(tts), narrationVoice = "onyx")
     engine.narrate("Hello")
     voices shouldBe List("onyx")
   }

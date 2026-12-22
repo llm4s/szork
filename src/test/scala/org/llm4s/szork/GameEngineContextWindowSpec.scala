@@ -33,7 +33,7 @@ class GameEngineContextWindowSpec extends AnyFunSuite with Matchers {
   extension (llm: ScriptedLLMClient) private def requests: Vector[Vector[Message]] = llm.calls.map(_.messages.toVector)
 
   private def newEngine(llm: ScriptedLLMClient, window: ContextWindowConfig, id: String = "window-test"): GameEngine =
-    GameEngine.create(
+    new GameEngine(
       llmClient = llm,
       sessionId = id,
       theme = Some("underground realm"),

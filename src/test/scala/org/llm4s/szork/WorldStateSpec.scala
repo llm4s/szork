@@ -59,11 +59,7 @@ class WorldStateSpec extends AnyFunSuite with Matchers {
   }
 
   private def newEngine(llm: ScriptedLLMClient, window: Option[ContextWindowConfig] = None): GameEngine =
-    GameEngine.create(
-      llmClient = llm,
-      sessionId = "world-test",
-      adventureOutline = Some(outline),
-      contextWindow = window)
+    new GameEngine(llmClient = llm, sessionId = "world-test", adventureOutline = Some(outline), contextWindow = window)
 
   private def run(engine: GameEngine, commands: String*): Unit = commands.foreach { command =>
     withClue(command)(engine.processCommand(command).isRight shouldBe true)
@@ -155,7 +151,7 @@ class WorldStateSpec extends AnyFunSuite with Matchers {
   }
 
   test("a scene at a location the outline does not plan adds it to the world") {
-    val engine = GameEngine.create(llmClient = ScriptedDm(worldRules), sessionId = "no-outline")
+    val engine = new GameEngine(llmClient = ScriptedDm(worldRules), sessionId = "no-outline")
     engine.initialize().isRight shouldBe true
     engine.getWorldState.locations.map(l => (l.id, l.name, l.visited)) shouldBe
       List(("cavern_entrance", "Cavern Entrance", true))
@@ -216,7 +212,7 @@ class WorldStateSpec extends AnyFunSuite with Matchers {
     engine.ending shouldBe Some("completed")
 
     // a game with no outline has no quests until the Dungeon Master records its main one
-    val bare = GameEngine.create(llmClient = ScriptedDm(ends), sessionId = "no-outline-ending")
+    val bare = new GameEngine(llmClient = ScriptedDm(ends), sessionId = "no-outline-ending")
     bare.initialize().isRight shouldBe true
     bare.ending shouldBe None
     run(bare, "light the lamp")
@@ -318,7 +314,7 @@ class WorldStateSpec extends AnyFunSuite with Matchers {
     val ends: PartialFunction[Conversation, Reply] = { case ScriptedDm.Command("bury them") =>
       Reply.toolCall("update_quest_progress", """{"quest": "Bury the remains", "status": "completed", "note": null}""")
     }
-    val engine = GameEngine.create(llmClient = ScriptedDm(ends), sessionId = "no-main")
+    val engine = new GameEngine(llmClient = ScriptedDm(ends), sessionId = "no-main")
     engine.initialize().isRight shouldBe true
     run(engine, "bury them")
     engine.ending shouldBe None

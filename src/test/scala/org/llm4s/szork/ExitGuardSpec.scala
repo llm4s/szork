@@ -86,7 +86,7 @@ class ExitGuardSpec extends AnyFunSuite with Matchers {
   })
 
   private def started(llm: ScriptedLLMClient): GameEngine = {
-    val engine = GameEngine.create(llmClient = llm, sessionId = "exit-guard", adventureOutline = Some(outline))
+    val engine = new GameEngine(llmClient = llm, sessionId = "exit-guard", adventureOutline = Some(outline))
     engine.initialize().isRight shouldBe true
     engine
   }

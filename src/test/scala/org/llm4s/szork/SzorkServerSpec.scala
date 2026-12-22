@@ -55,7 +55,7 @@ class SzorkServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
 
   private val engineFactory: EngineFactory = (sessionId, theme, artStyle, outline, _) =>
     Right(
-      GameEngine.create(
+      new GameEngine(
         ScriptedDm { case ScriptedDm.Command("wait here") =>
           turnWaiting.countDown()
           turnGate.await(30, TimeUnit.SECONDS)

@@ -96,7 +96,7 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
 
   private val engineFactory: EngineFactory = (sessionId, theme, artStyle, outline, features) =>
     Right(
-      GameEngine.create(
+      new GameEngine(
         ScriptedDm(winsTheGame.orElse(relightsTheBrazier).orElse(rejectsTheKey)),
         sessionId,
         theme,

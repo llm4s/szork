@@ -74,7 +74,7 @@ class WorldInvariantsSpec extends AnyFunSuite with Matchers {
     val random = new Random(seed)
     val outline = randomOutline(random, size = 3 + random.nextInt(5))
     OutlineMap.problems(outline).filter(_.kind == OutlineMap.ProblemKind.Unreachable) shouldBe Nil
-    val engine = GameEngine.create(randomDm(random, outline), s"random-$seed", adventureOutline = Some(outline))
+    val engine = new GameEngine(randomDm(random, outline), s"random-$seed", adventureOutline = Some(outline))
     engine.initialize().isRight shouldBe true
 
     (1 to turns).foldLeft(Vector.empty[PlayedTurn]) { (played, number) =>
@@ -118,11 +118,11 @@ class WorldInvariantsSpec extends AnyFunSuite with Matchers {
   test("a restored game keeps to the same rules") {
     val random = new Random(99)
     val outline = randomOutline(random, size = 5)
-    val first = GameEngine.create(randomDm(random, outline), "before", adventureOutline = Some(outline))
+    val first = new GameEngine(randomDm(random, outline), "before", adventureOutline = Some(outline))
     first.initialize().isRight shouldBe true
     (1 to 10).foreach(n => first.processCommand(s"command $n"))
 
-    val second = GameEngine.create(randomDm(random, outline), "after", adventureOutline = Some(outline))
+    val second = new GameEngine(randomDm(random, outline), "after", adventureOutline = Some(outline))
     second.restoreGameState(first.getGameState("game", None, None))
     second.getWorldState shouldBe first.getWorldState
 

@@ -426,6 +426,12 @@ export function useWebSocketGame() {
       }
     });
 
+    // Unlike an error, this does not end the turn being waited for: the player may have sent the next command already
+    onGame("saveFailed", ({ data }) => {
+      addLocalMessage(data.reason);
+      showError(data.reason);
+    });
+
     onGame("error", ({ data }) => {
       // The session ended while we were away (e.g. the server restarted): load the game again
       if (data.details === SESSION_EXPIRED) {
@@ -539,7 +545,7 @@ export function useWebSocketGame() {
     gameOutcome.value = null;
   };
 
-  /** Add a local message (not from the server), e.g. a microphone error. */
+  /** Add a message that is not part of the game's conversation, e.g. a microphone error. */
   const addLocalMessage = (text: string) => {
     messages.value.push({ text, isUser: false, timestamp: new Date() });
     scroll();

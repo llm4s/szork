@@ -543,6 +543,20 @@ describe("useWebSocketGame", () => {
     expect(game.gameOutcome.value).toBeNull();
   });
 
+  it("tells the player the game was not saved without ending the turn they have just sent", async () => {
+    const game = await startedGame();
+    await game.sendCommand("go north");
+    latest().receive("saveFailed", { reason: "The game could not be saved." });
+
+    expect(game.messages.value.at(-1)?.text).toBe("The game could not be saved.");
+    expect(game.errorMessage.value).toBe("The game could not be saved.");
+    expect(game.errorSnackbar.value).toBe(true);
+    expect(game.awaitingResponse.value).toBe(true);
+
+    latest().receive("textChunk", { text: "You walk north.", chunkNumber: 1 });
+    expect(game.messages.value.find((m) => m.isStreaming)?.text).toBe("You walk north.");
+  });
+
   it("stops playing and resuming a session another tab took over, until the player takes it back", async () => {
     const game = await startedGame();
     await game.sendCommand("go north");

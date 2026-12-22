@@ -244,6 +244,17 @@ export interface MediaFailedMessage {
   };
 }
 
+/**
+ * The game could not be saved, and is not until a later turn's save succeeds. Follows the answer of the first turn that
+ * was not saved, and gameLoaded while saving still fails. It says nothing about the turn being waited for.
+ */
+export interface SaveFailedMessage {
+  type: "saveFailed";
+  data: {
+    reason: string;
+  };
+}
+
 export interface ErrorMessage {
   type: "error";
   data: {
@@ -277,6 +288,7 @@ export type ServerMessage =
   | ImageReadyMessage
   | MusicReadyMessage
   | MediaFailedMessage
+  | SaveFailedMessage
   | ErrorMessage
   | PongMessage;
 

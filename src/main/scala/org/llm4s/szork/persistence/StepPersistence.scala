@@ -193,7 +193,8 @@ object StepPersistence {
     }
   }
 
-  /** Saves a new game's first step, then its game.json: a game is listed only once its first step is complete. */
+  /** Saves a new game's first step to be saved, then its game.json: a game is listed only once that step is complete.
+    */
   def saveNewGame(stepData: StepData, metadata: GameMetadata): SzorkResult[Unit] =
     saveStep(stepData).flatMap(_ => saveGameMetadata(metadata))
 
@@ -202,7 +203,8 @@ object StepPersistence {
     */
   def saveNextStep(stepData: StepData, playTimeMs: Long): SzorkResult[Unit] =
     for {
-      metadata <- loadGameMetadata(stepData.metadata.gameId)
+      metadata <- loadGameMetadata(stepData.metadata.gameId).left.map(e =>
+        PersistenceError(s"Failed to save step: ${e.message}", e.cause, operation = "save"))
       _ <- saveStep(stepData)
       _ <- saveGameMetadata(GameMetadataHelper.afterStep(metadata, stepData.metadata.stepNumber, playTimeMs))
     } yield ()

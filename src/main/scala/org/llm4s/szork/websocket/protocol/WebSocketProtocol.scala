@@ -40,6 +40,7 @@ object ServerMessage {
     ImageReadyMessage.rw,
     MusicReadyMessage.rw,
     MediaFailedMessage.rw,
+    SaveFailedMessage.rw,
     ErrorMessage.rw,
     PongMessage.rw
   )
@@ -321,6 +322,17 @@ case class MediaFailedMessage(
 ) extends ServerMessage
 object MediaFailedMessage {
   implicit val rw: ReadWriter[MediaFailedMessage] = macroRW
+}
+
+/** The game could not be saved, and is not until a later turn's save succeeds. Sent after the answer of the first turn
+  * that was not saved, and after `gameLoaded` while saving still fails. Not an [[ErrorMessage]], which ends the turn
+  * the player is waiting for: this may arrive when they have already sent the next command.
+  */
+case class SaveFailedMessage(
+  reason: String
+) extends ServerMessage
+object SaveFailedMessage {
+  implicit val rw: ReadWriter[SaveFailedMessage] = macroRW
 }
 
 case class ErrorMessage(

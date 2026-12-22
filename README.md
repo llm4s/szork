@@ -236,7 +236,7 @@ no hard finding on 2026-11-26. Earlier playtests, at the default reasoning effor
 | `claude-sonnet-5-5` | Works: designed an adventure in one call and played 30 turns with no finding, about 3.5 s a turn |
 | `claude-haiku-5-5` | Works: 20 turns with no rule broken, about 2.7 s a turn; its first outline needed llm4s's one correction |
 | `claude-sonnet-4-6` | Works: 12 turns with no finding, but about 11 s a turn, because `low` turns its extended thinking on. Set `SZORK_REASONING_EFFORT=default` to play it without |
-| `gpt-6-luna` | Works: designed an adventure and played 16 turns with no finding, about 3.7 s a turn. That was on llm4s 1.0.0, with reasoning off; since 1.1.0 llm4s plays it on OpenAI's Responses API, reasoning at `SZORK_REASONING_EFFORT`, which has not been playtested |
+| `gpt-6-luna` | Works: designed an adventure and played 16 turns with no finding, about 3.7 s a turn. That was on llm4s 1.0.0, with reasoning off; since 1.1.0 llm4s plays it on OpenAI's Responses API, reasoning at `SZORK_REASONING_EFFORT`: 8 turns with no finding on 2026-12-22, about 2.8 s a turn |
 | `gpt-6.1-terra`, `gpt-5.6-terra`, `gpt-5.6-luna` | Not playtested. They could not call tools on llm4s 1.0.0; 1.1.0 supports it |
 
 To check a model, run a playtest on it: `SZORK_LLM_MODEL=<model> sbt "runMain org.llm4s.szork.playtest.Playtest"`

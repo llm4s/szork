@@ -16,7 +16,7 @@ import org.llm4s.szork.error.ErrorHandling.SzorkResult
 import org.llm4s.szork.game.GameEngine
 import org.llm4s.szork.persistence.StepPersistence
 import org.llm4s.szork.spi.MusicClient
-import org.llm4s.szork.stubs.{DmAnswers, FakeImageClient, ScriptedDm}
+import org.llm4s.szork.stubs.{DmAnswers, FakeImageClient, LocalServer, ScriptedDm}
 import org.llm4s.szork.websocket.TypedWebSocketServer
 
 /** Session lifecycle over real connections, with saves on: one session per game, ending a game's session, music on its
@@ -112,7 +112,7 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     server.start()
     gatedServer.setReuseAddr(true)
     gatedServer.start()
-    Thread.sleep(300)
+    Seq(port, gatedPort).foreach(LocalServer.awaitListening)
   }
 
   override def afterAll(): Unit = {

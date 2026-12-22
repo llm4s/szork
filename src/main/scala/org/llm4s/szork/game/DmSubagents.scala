@@ -25,9 +25,7 @@ final case class SubagentSettings(
   npcDialogue: Boolean = true,
   hints: Boolean = true,
   client: Option[LLMClient] = None
-) {
-  def any: Boolean = npcDialogue || hints
-}
+)
 
 object SubagentSettings {
 

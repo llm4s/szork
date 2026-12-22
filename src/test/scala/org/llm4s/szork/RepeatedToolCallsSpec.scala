@@ -59,6 +59,30 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
     next.map(_.options.tools.nonEmpty) shouldBe List.fill(ToolRoundsMiddleware.MaxRounds)(true) :+ false
   }
 
+  test("a tool call made after the rounds are spent is not run, and is not said to follow changes that all worked") {
+    import org.llm4s.llmconnect.model.{ToolMessage, UserMessage}
+    import org.llm4s.szork.game.ToolRoundsMiddleware
+    // Tries one exit after another (none is recorded, so each is refused), once more than it has rounds for
+    val directions = Vector("up", "down", "in", "out").take(ToolRoundsMiddleware.MaxRounds + 1)
+    val llm = ScriptedDm {
+      case c if ScriptedDm.lastUserText(c) == "find a way out" =>
+        val done = c.messages.reverseIterator.takeWhile(!_.isInstanceOf[UserMessage]).count(_.isInstanceOf[ToolMessage])
+        directions.lift(done) match {
+          case Some(way) => Reply.toolCall("set_exit_state", s"""{"direction": "$way", "state": "open"}""")
+          case None => Reply.text(DmAnswers.simple("You find no way out.", "cavern_entrance", "search"))
+        }
+    }
+    val engine = GameEngine.create(llm, "spent")
+    engine.initialize().isRight shouldBe true
+    engine.processCommand("find a way out", generateAudio = false).isRight shouldBe true
+
+    val results = engine.getMessages.collect { case t: ToolMessage => t.content }
+    results.init.foreach(_ should include("\"success\":false"))
+    results.last should include("this call was not run")
+    results.last should not include "took effect"
+    results.last should include("give the player your answer now")
+  }
+
   test("a call repeated after the game changed runs again; a read repeated with nothing changed is not run") {
     import org.llm4s.llmconnect.model.{ToolMessage, UserMessage}
     import org.llm4s.szork.game.RepeatedToolCallMiddleware
@@ -125,6 +149,33 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
       told should include("its result is in the conversation")
       told should include("give the player your answer now")
     }
+  }
+
+  test("a change is still known to have been made when another succeeded while it ran") {
+    import org.llm4s.agent.graph.middleware.ToolCallRequest
+    import org.llm4s.agent.graph.tool.{AgentToolSpec, ToolContent, ToolOutcome}
+    import org.llm4s.llmconnect.model.{ToolCall, ToolCallId}
+    import org.llm4s.szork.game.RepeatedToolCallMiddleware
+    import org.llm4s.toolapi.Schema
+    val middleware = new RepeatedToolCallMiddleware()
+    val spec = AgentToolSpec[ujson.Value]("add_inventory_item", "Adds", Schema.`object`[ujson.Value]("An item"))
+    var ran = List.empty[String]
+    def add(item: String)(meanwhile: => Unit): Unit = {
+      val request = ToolCallRequest(spec, ToolCall(ToolCallId(item), spec.name, ujson.Obj("item" -> item)))
+      // the middleware does not use the context
+      middleware.wrapToolCall(request, null) { () =>
+        meanwhile
+        ran = ran :+ item
+        ToolOutcome.success(ToolContent.Json(ujson.Str("added")))
+      }: Unit
+    }
+
+    add("lamp")(meanwhile = add("rope")(()))
+    add("lamp")(())
+    ran shouldBe List("rope", "lamp")
+    // the rope was forgotten when the lamp was added, so it may be added again
+    add("rope")(())
+    ran shouldBe List("rope", "lamp", "rope")
   }
 
   test("setting something back to how it was earlier in the turn runs") {

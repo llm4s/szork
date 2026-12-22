@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger
   * One instance belongs to one game, whose turns run one at a time. The tool calls of one model response run
   * concurrently (llm4s runs a task per call), so a call is claimed atomically as it starts (`ConcurrentHashMap` key set
   * `add`): of two identical calls in one response, exactly one runs and the other is answered as a repeat, whose result
-  * sits beside it in the conversation.
+  * sits beside it in the conversation - unless another change succeeds between them, when both run.
   *
   * `readOnly` names the tools that only read the game ([[GameTools.ReadOnly]]).
   */
@@ -54,9 +54,10 @@ final class RepeatedToolCallMiddleware(readOnly: Set[String] = GameTools.ReadOnl
     } else {
       val outcome = next()
       outcome match {
-        // a change: what was read or done before it may be different now
+        // A change: what was read or done before it may be different now. This call's own key stays in throughout, or
+        // an identical call beside it could run too; it is added in case another change took it out meanwhile.
         case _: ToolOutcome.Success if !readOnly(tool) =>
-          made.clear()
+          made.removeIf(_ != key)
           made.add(key)
         case _ => ()
       }
@@ -141,6 +142,6 @@ object ToolRoundsMiddleware {
 
   /** What the model is told when it calls a tool after the turn's rounds are spent. */
   val Spent: String =
-    "This turn has used its tool calls: this call was not run. What you have already done this turn took effect, " +
-      "and the current game state has everything else. Call no more tools: give the player your answer now."
+    "This turn has used its tool calls: this call was not run. The results of the calls you have made are in the " +
+      "conversation, and the current game state has everything else. Call no more tools: give the player your answer now."
 }

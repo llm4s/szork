@@ -59,6 +59,13 @@ class WireFormatSpec extends AnyFunSuite with Matchers {
     }
   }
 
+  test("a call an overloaded provider refuses is made again, so the player's turn does not fail") {
+    FakeAnthropic.using(_ => openingAnswer, overloaded = 1) { api =>
+      GameEngine.create(api.client(), "wire").initialize() shouldBe Right("You stand in the hall.")
+      api.requests should have size 2
+    }
+  }
+
   test("the Dungeon Master's request carries the outline, the game state and the game's tools") {
     FakeAnthropic.using(_ => openingAnswer) { api =>
       val engine = GameEngine.create(api.client(), "wire", adventureOutline = Some(outline))

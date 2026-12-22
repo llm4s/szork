@@ -19,7 +19,8 @@ The llm4s modules Szork depends on are in [build.sbt](../build.sbt): `llm4s-agen
 logged). Szork's key, model and base URL are laid over the file as a Typesafe `Config`, because they may come from
 `.env`, which `${?VAR}` substitution does not read. `SzorkConfig.getLLMClient` turns the provider config into an
 `LLMClient` with `LLMConnect.getClient`, given the `ModelRegistryService` (`Llm4sConfig.modelRegistryService()`) that
-knows each model's context window and capabilities. Every agent in the game is built over this one client. `GameEngine.completionOptions` shows
+knows each model's context window and capabilities, and wraps it in a `ReliableClient`, which makes a call again when
+the provider is busy (llm4s's provider clients send each request once). Every agent in the game is built over this one client. `GameEngine.completionOptions` shows
 `CompletionOptions.withMaxTokens` and `withReasoning(ReasoningEffort)`, which llm4s sends only to a model that reasons.
 
 Specs: `SzorkConfigSpec`; `WireFormatSpec` shows what reaches the provider.
@@ -156,26 +157,17 @@ client talks to, so `WireFormatSpec` can assert on the request bodies. [TESTING.
 | `SzorkConfig.loadLLMConfig` chooses the provider | `Llm4sConfig.defaultProvider()` reads `llm4s.providers` from Typesafe config, which sees neither Szork's `.env` nor `SZORK_LLM_*`, and has no "whichever key is set" fallback | by choice |
 | `ThemeValidator` asks with `LLMClient.complete` and reads the JSON leniently | Not yet moved to structured output; the game goes ahead with the player's theme when the answer cannot be read | |
 | `media/MusicGeneration.scala` calls Replicate over plain HTTP | llm4s has no music generation API | |
-| `stubs/FakeAnthropic` test server | The testkit has no provider-level fake, so request shape is otherwise untested | [llm4s#459](https://github.com/llm4s/llm4s/issues/459), open |
+| `stubs/FakeAnthropic` test server | It asserts on requests made from each test's own answers; the testkit's `CassetteHttpClient` (1.1.0) replays recorded exchanges | [llm4s#459](https://github.com/llm4s/llm4s/issues/459) |
 
-## Limits found in llm4s 1.0.0
+## New in llm4s 1.1.0, not yet used
 
-- An output schema's root must be an object, so the Dungeon Master's answer cannot be a union of a full scene and a
-  simple response. `Answer` is one object with nullable fields, and `GameResponseValidator.problems` checks the
-  fields each kind must give.
-- `StringSchema` has no `pattern`, so "a location id is lower_snake_case" cannot be in the schema; it is an output
-  check.
-- `SchemaOf` reads a `@description` only when it is a single string literal. A description built by concatenation or
-  interpolation is silently replaced by the field's name, so the narration limits are written out in the literal and
-  `DungeonMasterOutputSpec` checks them.
-- `streamStructuredOf` (in `llm4s-schema-derivation`) streams a typed value from one model call on an `LLMClient`, not
-  from an agent's stream events, so the Dungeon Master's narration is read from the text deltas with `PartialJson`.
-- OpenAI's current models (`gpt-5.6-*`, `gpt-6-*`, `gpt-6.1-*`) call function tools on Chat Completions only with
-  `reasoning_effort: "none"`; reasoning with tools needs the Responses API, which llm4s-openai does not use. llm4s
-  handles this for `gpt-6-luna` (it sets the effort to none and logs the adjustment), but refuses tools on
-  `gpt-6.1-terra`, and sends the `gpt-5.6` models the configured effort, which OpenAI rejects
-  ([llm4s#2940](https://github.com/llm4s/llm4s/issues/2940), open; the Responses API client is
-  [llm4s#2900](https://github.com/llm4s/llm4s/issues/2900)).
+- `withOutput` takes a root `anyOf` of objects, so the Dungeon Master's answer could be a union of a full scene and a
+  simple response ([llm4s#2953](https://github.com/llm4s/llm4s/issues/2953)). `Answer` is still one object with nullable
+  fields, and `GameResponseValidator.problems` checks the fields each kind must give.
+- `StringSchema.withPattern` could put "a location id is lower_snake_case" in the schema
+  ([llm4s#2954](https://github.com/llm4s/llm4s/issues/2954)); it is still an output check.
+- `StreamedField` reads one string field from an agent's text deltas
+  ([llm4s#2921](https://github.com/llm4s/llm4s/issues/2921)); the narration is still read with `PartialJson`.
 
 ## Appendix: fixed upstream
 
@@ -189,3 +181,5 @@ The first live tests, on llm4s 0.6.0, found problems that later releases fixed; 
 | Several default prompt-injection patterns matched adventure commands | Tightened upstream, and `PromptInjectionDetector.defaults.without(...)`, which Szork now uses | 0.7.0 | [llm4s#2923](https://github.com/llm4s/llm4s/issues/2923) |
 | Narration was read from the streamed JSON by a hand-written parser ([llm4s#2921](https://github.com/llm4s/llm4s/issues/2921)) | `PartialJson` in `llm4s-schema-derivation` | by 1.0.0 | |
 | An outline cut off at `max_tokens` was retried and reported as `OutputInvalid` | The run ends `Truncated`, and the partial answer is not decoded | 1.0.0 | [llm4s#2933](https://github.com/llm4s/llm4s/issues/2933) |
+| OpenAI's current models called tools only with reasoning off, and only `gpt-6-luna` worked | The Responses API on api.openai.com, with the configured effort | 1.1.0 | [llm4s#2940](https://github.com/llm4s/llm4s/issues/2940), [llm4s#2900](https://github.com/llm4s/llm4s/issues/2900) |
+| A `@description` that was not one string literal was silently ignored | Any constant string works; another is a compile error | 1.1.0 | [llm4s#2951](https://github.com/llm4s/llm4s/issues/2951) |

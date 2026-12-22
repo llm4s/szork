@@ -15,9 +15,9 @@ import scala.jdk.CollectionConverters._
   * show a request the API would refuse.)
   *
   * Every request is answered with a text message chosen by `answer` from the request's JSON body; `stopReason` is the
-  * `stop_reason` it reports.
+  * `stop_reason` it reports. The first `overloaded` requests are refused with a 529 instead.
   */
-final class FakeAnthropic(answer: ujson.Value => String, stopReason: String = "end_turn") {
+final class FakeAnthropic(answer: ujson.Value => String, stopReason: String = "end_turn", overloaded: Int = 0) {
   private val received = new CopyOnWriteArrayList[ujson.Value]()
   private val server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0)
 
@@ -26,21 +26,25 @@ final class FakeAnthropic(answer: ujson.Value => String, stopReason: String = "e
     exchange => {
       val request = ujson.read(new String(exchange.getRequestBody.readAllBytes(), UTF_8))
       received.add(request)
+      val refused = received.size <= overloaded
       val body = ujson
         .write(
-          ujson.Obj(
-            "id" -> s"msg_${received.size}",
-            "type" -> "message",
-            "role" -> "assistant",
-            "model" -> request("model"),
-            "content" -> ujson.Arr(ujson.Obj("type" -> "text", "text" -> answer(request))),
-            "stop_reason" -> stopReason,
-            "stop_sequence" -> ujson.Null,
-            "usage" -> ujson.Obj("input_tokens" -> 10, "output_tokens" -> 10)
-          ))
+          if (refused)
+            ujson.Obj("type" -> "error", "error" -> ujson.Obj("type" -> "overloaded_error", "message" -> "Overloaded"))
+          else
+            ujson.Obj(
+              "id" -> s"msg_${received.size}",
+              "type" -> "message",
+              "role" -> "assistant",
+              "model" -> request("model"),
+              "content" -> ujson.Arr(ujson.Obj("type" -> "text", "text" -> answer(request))),
+              "stop_reason" -> stopReason,
+              "stop_sequence" -> ujson.Null,
+              "usage" -> ujson.Obj("input_tokens" -> 10, "output_tokens" -> 10)
+            ))
         .getBytes(UTF_8)
       exchange.getResponseHeaders.add("content-type", "application/json")
-      exchange.sendResponseHeaders(200, body.length.toLong)
+      exchange.sendResponseHeaders(if (refused) 529 else 200, body.length.toLong)
       exchange.getResponseBody.write(body)
       exchange.close()
     }
@@ -67,8 +71,9 @@ final class FakeAnthropic(answer: ujson.Value => String, stopReason: String = "e
 object FakeAnthropic {
 
   /** Runs `test` against a server answering with `answer`, and stops the server. */
-  def using[A](answer: ujson.Value => String, stopReason: String = "end_turn")(test: FakeAnthropic => A): A = {
-    val server = new FakeAnthropic(answer, stopReason)
+  def using[A](answer: ujson.Value => String, stopReason: String = "end_turn", overloaded: Int = 0)(
+    test: FakeAnthropic => A): A = {
+    val server = new FakeAnthropic(answer, stopReason, overloaded)
     try test(server)
     finally server.stop()
   }

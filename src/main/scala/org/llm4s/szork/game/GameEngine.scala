@@ -415,7 +415,8 @@ class GameEngine(
     * call, after any tool calls earlier in the turn, and never stored in the thread.
     *
     * Each answer is held to the exit states ([[ExitGuardMiddleware]]): a scene that would move the player through an
-    * exit that is not open is sent back to the model once, with what is in the way, and never reaches the thread.
+    * exit that is not open is sent back to the model once, with what is in the way, and never reaches the thread. So is
+    * an answer that says the player took something the turn did not record ([[TakeGuardMiddleware]]).
     *
     * A tool call repeated with nothing changed in between is not run again ([[RepeatedToolCallMiddleware]]), and after
     * a few rounds of tool calls the model is offered none ([[ToolRoundsMiddleware]]).
@@ -461,6 +462,8 @@ class GameEngine(
         // An answer that would move the player through an exit that is not open goes back to the model once, with
         // what is in the way; it wraps the context window, so its corrective request is trimmed like any other
         new ExitGuardMiddleware(world),
+        // An answer that says the player took something no tool call recorded goes back to the model once too
+        new TakeGuardMiddleware(inventory),
         // A tool call the model repeats with nothing changed in between is not run again, and it is told to answer
         new RepeatedToolCallMiddleware
       )

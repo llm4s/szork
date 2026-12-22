@@ -92,6 +92,7 @@ The Dungeon Master's middleware, in the order `buildAgents` adds them (llm4s nes
 | `WorldStateMiddleware` | `promptSections` | Adds the current game state to every model call's system prompt, stored nowhere | `game/WorldStateMiddleware.scala` | `WorldStateMiddlewareSpec` |
 | `ToolRoundsMiddleware` | `wrapModelCall`, `wrapToolCall` | After a turn's first three model calls, offers no tools (`request.withTools(ToolSet.empty)`) | `game/RepeatedToolCalls.scala` | `RepeatedToolCallsSpec` |
 | `ExitGuardMiddleware` | `wrapModelCall` | Sends back, once, an answer that moves the player through an exit that is not open | `game/ExitGuard.scala` | `ExitGuardSpec` |
+| `TakeGuardMiddleware` | `wrapModelCall` | Sends back, once, an answer that says the player took something the turn did not add to the inventory | `game/TakeGuard.scala` | `TakeGuardSpec` |
 | `RepeatedToolCallMiddleware` | `beforeAgent`, `wrapToolCall` | Does not run a tool call repeated with nothing changed since | `game/RepeatedToolCalls.scala` | `RepeatedToolCallsSpec` |
 | `ContextWindowMiddleware` (llm4s) | `wrapModelCall` | Sends each call the recent conversation that fits; the thread keeps all of it | `GameEngine.buildAgents`, `GameEngine.contextWindowFor` | `GameEngineContextWindowSpec` |
 

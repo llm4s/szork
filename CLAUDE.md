@@ -143,6 +143,10 @@ stored in the thread); a second refused move is replaced with a simple "the way 
 with llm4s's `PartialJson` (`DungeonMasterOutput.answerIn`). `GameEngine.playTurn` checks the rule again and discards a
 turn that still breaks it.
 
+**game/TakeGuard.scala** - `TakeGuardMiddleware` (`wrapModelCall`): a simple answer that says the player took something
+(a take that also gives `items`) in a turn that added nothing to the inventory goes back to the model once, to call
+`add_inventory_item` or to answer otherwise.
+
 **game/RepeatedToolCalls.scala** - `RepeatedToolCallMiddleware` (llm4s `wrapToolCall`): a tool call the model repeats
 with the same arguments, with nothing changed since (a successful call of a tool not in `GameTools.ReadOnly` starts
 afresh), is not run again, and it is told to answer. `ToolRoundsMiddleware` (`wrapModelCall`): after a turn's first

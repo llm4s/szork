@@ -138,13 +138,31 @@ class WorldStateMiddlewareSpec extends AnyFunSuite with Matchers {
     section(turn(1).messages) should include("- side-1 [active]: Light the lamps")
   }
 
+  test("an item taken this turn is shown as new to the call that tells of it, and only then") {
+    val llm = scripted()
+    val engine = newEngine(llm)
+    engine.initialize().isRight shouldBe true
+
+    val added = "Added to the inventory during this turn"
+    val taking = callsOf(llm)(play(engine, "take iron key"))
+    taking.size shouldBe 2
+    section(taking(0).messages) should not include added
+    section(taking(1).messages) should include("Inventory: iron key")
+    section(taking(1).messages) should include(s"$added: iron key.")
+
+    // the next turn finds it carried, and names only what is new to that turn
+    val next = callsOf(llm)(play(engine, "take brass lamp"))
+    section(next(0).messages) should not include added
+    section(next(1).messages) should include(s"$added: brass lamp.")
+  }
+
   test("a character stops being announced once met, and a finished quest leaves the list") {
     val world = WorldState.seededFrom(Some(outline))
     world.enter("cavern_entrance", "Cavern Entrance")
     world.recordNpcMet("Ferryman", None, Some("took the coin"))
     world.updateQuest("side-1", QuestStatus.Completed, None)
 
-    val text = WorldStateMiddleware.render(world.snapshot, Nil)
+    val text = WorldStateMiddleware.render(world.snapshot, Nil, Set.empty)
     text should not include "not yet met"
     text should include("- Ferryman (took the coin)")
     text should not include "side-1"
@@ -223,11 +241,12 @@ class WorldStateMiddlewareSpec extends AnyFunSuite with Matchers {
       w.setExitState(None, s"passage-$i", ExitState.Closed, Some(s"room-$i"), None)
       w
     }
-    val text = WorldStateMiddleware.render(crowded.snapshot, (1 to 100).map(i => s"item $i").toList)
+    val hundred = (1 to 100).map(i => s"item $i").toList
+    val text = WorldStateMiddleware.render(crowded.snapshot, hundred, hundred.toSet)
     text.length should be <= WorldStateMiddleware.MaxChars
     text should include("more exits (get_location_state lists them)")
     WorldStateMiddleware
-      .render(WorldSnapshot.fromOutline(Some(outline)), (1 to 40).map(i => s"item $i").toList) should include(
+      .render(WorldSnapshot.fromOutline(Some(outline)), hundred.take(40), hundred.toSet) should include(
       "and 10 more items (list_inventory lists them)")
   }
 }

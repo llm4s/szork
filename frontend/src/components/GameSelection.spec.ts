@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
-import axios from "axios";
 import GameSelection from "./GameSelection.vue";
 import { mountWithVuetify } from "@/test/mountWithVuetify";
+import { deleteJson, getJson } from "@/services/http";
 import type { AdventureSummary, FeatureFlags, SavedGameSummary } from "@/types/api";
 
-vi.mock("axios");
+vi.mock("@/services/http");
 
 const flags: FeatureFlags = {
   llm: { provider: "anthropic", available: true },
@@ -38,12 +38,12 @@ const lostMine: AdventureSummary = {
 };
 
 async function mountSelection(games: SavedGameSummary[], adventures: AdventureSummary[] = []) {
-  vi.mocked(axios.get).mockImplementation(async (url: string) =>
+  vi.mocked(getJson).mockImplementation(async (url: string) =>
     url === "/api/games"
-      ? { data: { status: "success", games } }
+      ? { status: "success", games }
       : url === "/api/adventures"
-        ? { data: { status: "success", adventures } }
-        : { data: flags }
+        ? { status: "success", adventures }
+        : flags
   );
   const wrapper = mountWithVuetify(GameSelection);
   await flushPromises();
@@ -102,16 +102,16 @@ describe("GameSelection", () => {
   });
 
   it("says when the saved games cannot be fetched, rather than that there are none, and tries again", async () => {
-    vi.mocked(axios.get).mockImplementation(async (url: string) => {
+    vi.mocked(getJson).mockImplementation(async (url: string) => {
       if (url === "/api/games") throw new Error("Network Error");
-      return url === "/api/adventures" ? { data: { status: "success", adventures: [] } } : { data: flags };
+      return url === "/api/adventures" ? { status: "success", adventures: [] } : flags;
     });
     const wrapper = mountWithVuetify(GameSelection);
     await flushPromises();
     expect(wrapper.find(".games-error").exists()).toBe(true);
     expect(wrapper.find(".no-games").exists()).toBe(false);
 
-    vi.mocked(axios.get).mockResolvedValue({ data: { status: "success", games: [game("g1", "The Lost Mine")] } });
+    vi.mocked(getJson).mockResolvedValue({ status: "success", games: [game("g1", "The Lost Mine")] });
     await wrapper.find(".retry-games").trigger("click");
     await flushPromises();
     expect(wrapper.find(".games-error").exists()).toBe(false);
@@ -128,7 +128,7 @@ describe("GameSelection", () => {
       errorMessage: string;
     };
 
-    vi.mocked(axios.delete).mockResolvedValueOnce({ data: { status: "error", error: "Disk full" } });
+    vi.mocked(deleteJson).mockResolvedValueOnce({ status: "error", error: "Disk full" });
     vm.confirmDelete(game("g1", "The Lost Mine"));
     await vm.deleteGame();
     await flushPromises();
@@ -136,10 +136,10 @@ describe("GameSelection", () => {
     expect(vm.errorMessage).toContain("Failed to delete");
     expect(wrapper.findAll(".game-card")).toHaveLength(2);
 
-    vi.mocked(axios.delete).mockResolvedValueOnce({ data: { status: "success", message: "Game deleted: g1" } });
+    vi.mocked(deleteJson).mockResolvedValueOnce({ status: "success", message: "Game deleted: g1" });
     await vm.deleteGame();
     await flushPromises();
-    expect(axios.delete).toHaveBeenLastCalledWith("/api/game/g1");
+    expect(deleteJson).toHaveBeenLastCalledWith("/api/game/g1");
     expect(wrapper.findAll(".game-card .game-title").map((t) => t.text())).toEqual(["The Deep"]);
     vi.unstubAllGlobals();
   });
@@ -154,7 +154,7 @@ describe("GameSelection", () => {
       errorSnackbar: boolean;
     };
 
-    vi.mocked(axios.delete).mockResolvedValueOnce({ data: { status: "pending", message: "It will be deleted." } });
+    vi.mocked(deleteJson).mockResolvedValueOnce({ status: "pending", message: "It will be deleted." });
     vm.confirmDelete(game("g1", "The Lost Mine"));
     await vm.deleteGame();
     await flushPromises();
@@ -162,7 +162,7 @@ describe("GameSelection", () => {
     expect(vm.deleteDialog).toBe(false);
     expect(wrapper.findAll(".game-card .game-title").map((t) => t.text())).toEqual(["The Deep"]);
 
-    vi.mocked(axios.delete).mockRejectedValueOnce(new Error("Network Error"));
+    vi.mocked(deleteJson).mockRejectedValueOnce(new Error("Network Error"));
     vm.confirmDelete(game("g2", "The Deep"));
     await vm.deleteGame();
     await flushPromises();
@@ -185,7 +185,7 @@ describe("GameSelection", () => {
     const titles = () => wrapper.findAll(".game-card .game-title").map((t) => t.text());
 
     let fail: (e: Error) => void = () => {};
-    vi.mocked(axios.delete).mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+    vi.mocked(deleteJson).mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
     vm.confirmDelete(games[1]);
     const deletion = vm.deleteGame();
     await flushPromises();
@@ -193,7 +193,7 @@ describe("GameSelection", () => {
     expect(vm.deleteDialog).toBe(false);
     expect(titles()).toEqual(["The Lost Mine", "The Tower"]);
     await vm.deleteGame();
-    expect(axios.delete).toHaveBeenCalledTimes(1);
+    expect(deleteJson).toHaveBeenCalledTimes(1);
 
     vm.confirmDelete(games[0]);
     fail(new Error("Network Error"));

@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
-import axios from "axios";
 import App from "./App.vue";
 import router from "@/router";
 import { mountWithVuetify } from "@/test/mountWithVuetify";
 import { FakeWebSocket } from "@/test/FakeWebSocket";
+import { getJson } from "@/services/http";
 import type { FeatureFlags } from "@/types/api";
 
-vi.mock("axios");
+vi.mock("@/services/http");
 
 const flags = { ttsEnabled: false, sttEnabled: true, imageEnabled: true, musicEnabled: false };
 
@@ -29,8 +29,8 @@ describe("App", () => {
     FakeWebSocket.instances = [];
     vi.stubGlobal("WebSocket", FakeWebSocket);
     vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.mocked(axios.get).mockImplementation(async (url: string) =>
-      url === "/api/games" ? { data: { status: "success", games: [] } } : { data: featureFlags }
+    vi.mocked(getJson).mockImplementation(async (url: string) =>
+      url === "/api/games" ? { status: "success", games: [] } : featureFlags
     );
   });
 

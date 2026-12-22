@@ -2,14 +2,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { createRouter, createMemoryHistory } from "vue-router";
-import axios from "axios";
 import GameView from "./GameView.vue";
 import AdventureSetup from "@/components/AdventureSetup.vue";
 import { mountWithVuetify } from "@/test/mountWithVuetify";
 import { FakeWebSocket } from "@/test/FakeWebSocket";
+import { getJson } from "@/services/http";
 import type { AdventureConfig, AdventureOutline } from "@/types/api";
 
-vi.mock("axios");
+vi.mock("@/services/http");
 
 const latest = () => FakeWebSocket.latest();
 
@@ -79,10 +79,10 @@ describe("GameView", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
     // The game list finds nothing, and the server offers no features
-    vi.mocked(axios.get).mockImplementation(async (url: string) =>
+    vi.mocked(getJson).mockImplementation(async (url: string) =>
       url === "/api/feature-flags"
         ? Promise.reject(new Error("offline"))
-        : { data: { status: "success", games: [], adventures: [] } }
+        : { status: "success", games: [], adventures: [] }
     );
   });
 

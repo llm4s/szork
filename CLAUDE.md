@@ -187,7 +187,8 @@ with the Dungeon Master) and the cached `ImageClient` over it; speech clients co
 (`IntroScreen`, `GameSelection`, `AdventureSetup` with `ThemePicker`/`StylePicker`/`FeatureToggles`/
 `GenerationProgress`, `MessageList`, `CommandInput`, `ConnectionBanner`, `GameHeaderControls`) and `composables/`
 (`useWebSocketGame`, `useAdventureDesign`, `useCustomTheme`, `useFeatureFlags`, `useAudioPlayback`, `useVoiceRecorder`);
-`services/WebSocketClient.ts` connects to `/ws` on the page's origin (or `VITE_WS_URL`) and reconnects.
+`services/WebSocketClient.ts` connects to `/ws` on the page's origin (or `VITE_WS_URL`) and reconnects;
+`services/http.ts` makes the HTTP API's JSON calls.
 
 ## Development Patterns
 

@@ -42,6 +42,7 @@ src/
     useAudioPlayback        narration and background music
     useVoiceRecorder        recording a voice command
   services/WebSocketClient.ts   the connection: its state, reconnection, a queue of messages sent while disconnected, and a ping
+  services/http.ts          JSON calls to the HTTP API
   types/                    WebSocketProtocol.ts (mirrors the server's protocol) and api.ts (HTTP responses)
   data/                     the themes and art styles offered, and the server's input limits (limits.ts)
   test/                     a fake WebSocket and a Vuetify mount helper for the specs

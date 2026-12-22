@@ -18,14 +18,14 @@ import org.llm4s.szork.error.ErrorHandling._
 import org.llm4s.szork.api.{GameTheme, ArtStyle, SpeechConfig}
 import org.llm4s.szork.adventures.AdventureLibrary
 import org.llm4s.szork.media.MediaRef
-import org.llm4s.szork.persistence.{GameState, SceneResponse, StepData, StepMetadata, ToolCallInfo}
+import org.llm4s.szork.persistence.GameState
 import org.llm4s.szork.streaming.StreamingJsonParser
 
 /** Core game engine managing AI-driven text adventure gameplay.
   *
   * Plays the Dungeon Master's turns (streaming or not) and keeps the game's state - its scene, inventory and world -
   * which a turn changes only when it completes; makes the scenes' media through [[SceneMedia]]; and gives and takes the
-  * state a save holds. It does not save: the server stores what [[getGameState]] and [[createStepData]] return.
+  * state a save holds. It does not save: the server stores what [[getGameState]] returns.
   *
   * @param sessionId
   *   Unique identifier for this game session
@@ -576,64 +576,6 @@ class GameEngine(
   /** Set step number (for restoration from saved games). */
   def setStepNumber(stepNumber: Int): Unit =
     currentStepNumber = stepNumber
-
-  /** Create StepData from current engine state.
-    *
-    * This method extracts all necessary data for step-based persistence. The caller is responsible for saving via
-    * StepPersistence.
-    *
-    * @param gameId
-    *   Game identifier
-    * @param gameTheme
-    *   Optional game theme
-    * @param gameArtStyle
-    *   Optional art style
-    * @param userCommand
-    *   Optional user command that triggered this step
-    * @param narrationText
-    *   Narration text from the response
-    * @param response
-    *   Optional game response (scene or action)
-    * @param executionTimeMs
-    *   Time taken to execute the step
-    * @return
-    *   Complete step data ready for persistence
-    */
-  def createStepData(
-    gameId: String,
-    gameTheme: Option[GameTheme],
-    gameArtStyle: Option[ArtStyle],
-    userCommand: Option[String],
-    narrationText: String,
-    response: Option[GameResponse],
-    executionTimeMs: Long
-  ): StepData = {
-    val toolCalls = ToolCallInfo.fromMessages(conversation.lastTurnMessages)
-
-    val metadata = StepMetadata(
-      gameId = gameId,
-      stepNumber = currentStepNumber,
-      timestamp = clock.now(),
-      userCommand = userCommand,
-      responseLength = narrationText.length,
-      toolCallCount = toolCalls.length,
-      messageCount = conversation.history.length,
-      success = true,
-      executionTimeMs = executionTimeMs
-    )
-
-    val gameState = getGameState(gameId, gameTheme, gameArtStyle)
-
-    StepData(
-      metadata = metadata,
-      gameState = gameState,
-      userCommand = userCommand,
-      narrationText = narrationText,
-      response = response.flatMap(_.scene).map(SceneResponse.apply),
-      toolCalls = toolCalls,
-      outline = if (currentStepNumber == 1) outline else None
-    )
-  }
 
 }
 

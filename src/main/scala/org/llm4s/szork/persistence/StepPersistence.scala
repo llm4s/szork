@@ -1,6 +1,5 @@
 package org.llm4s.szork.persistence
 
-import org.llm4s.szork.game.{GameScene, AdventureGenerator}
 import org.llm4s.szork.error.*
 import org.llm4s.szork.error.ErrorHandling.*
 import ujson.*
@@ -21,13 +20,7 @@ import scala.jdk.CollectionConverters.*
   * szork-saves/{game-id}/
   *   game.json              # GameMetadata
   *   step-0001/
-  *     metadata.json        # StepMetadata
   *     state.json           # GameState, with the agent's whole conversation (agentMessages)
-  *     command.txt          # User command (if any)
-  *     response.txt         # Narration text
-  *     response.json        # The scene described (if any)
-  *     tool-calls.json      # Tool calls (if any)
-  *     outline.json         # Adventure outline (step 1 only)
   *   step-0002/
   *     ...
   * ```
@@ -103,10 +96,6 @@ object StepPersistence {
     ujson.read(jsonString)
   }
 
-  /** Load text from file. */
-  private def loadText(path: Path): String =
-    new String(Files.readAllBytes(path), StandardCharsets.UTF_8)
-
   /** Save game metadata (game.json). */
   def saveGameMetadata(metadata: GameMetadata): SzorkResult[Unit] =
     try {
@@ -142,75 +131,42 @@ object StepPersistence {
         Left(PersistenceError(s"Failed to load game metadata: ${e.getMessage}", Some(e), operation = "load"))
     }
 
-  /** Save a complete step. Callers write the game's game.json after it, so game.json never names a missing step. The
-    * step's directory is written whole, so a step saved again (a turn played again after a load) keeps nothing of the
-    * earlier save.
+  /** Save the game's state as `step`. Callers write the game's game.json after it, so game.json never names a missing
+    * step. The step's directory is written whole, so a step saved again (a turn played again after a load) keeps
+    * nothing of the earlier save.
     */
-  def saveStep(stepData: StepData): SzorkResult[Unit] =
+  def saveStep(step: Int, state: GameState): SzorkResult[Unit] =
     try {
-      ensureGameDir(stepData.metadata.gameId)
-      replaceStepDir(getStepDir(stepData.metadata.gameId, stepData.metadata.stepNumber)) { stepDir =>
-        writeStep(stepDir, stepData)
+      ensureGameDir(state.gameId)
+      replaceStepDir(getStepDir(state.gameId, step)) { stepDir =>
+        saveJson(stepDir.resolve("state.json"), GameStateCodec.toJson(state))
       }
-      logger.debug(s"Saved step ${stepData.metadata.stepNumber} for game ${stepData.metadata.gameId}")
+      logger.debug(s"Saved step $step for game ${state.gameId}")
       Right(())
     } catch {
       case e: Exception =>
-        logger.error(s"Failed to save step ${stepData.metadata.stepNumber} for game ${stepData.metadata.gameId}", e)
+        logger.error(s"Failed to save step $step for game ${state.gameId}", e)
         Left(PersistenceError(s"Failed to save step: ${e.getMessage}", Some(e), operation = "save"))
     }
 
-  /** Writes the files of `stepData` into the empty directory `stepDir`. */
-  private def writeStep(stepDir: Path, stepData: StepData): Unit = {
-    // Save step metadata
-    saveJson(stepDir.resolve("metadata.json"), StepMetadataCodec.toJson(stepData.metadata))
-
-    // Save game state
-    saveJson(stepDir.resolve("state.json"), GameStateCodec.toJson(stepData.gameState))
-
-    // Save user command (if present)
-    stepData.userCommand.foreach(cmd => saveText(stepDir.resolve("command.txt"), cmd))
-
-    // Save narration text
-    saveText(stepDir.resolve("response.txt"), stepData.narrationText)
-
-    // Save structured response (if present)
-    stepData.response.foreach { response =>
-      saveJson(
-        stepDir.resolve("response.json"),
-        ujson.Obj("type" -> "scene", "scene" -> ujson.read(GameScene.toJson(response.scene))))
-    }
-
-    // Save tool calls (if any)
-    if (stepData.toolCalls.nonEmpty) {
-      val toolCallsJson = ujson.Arr(stepData.toolCalls.map(ToolCallCodec.toJson)*)
-      saveJson(stepDir.resolve("tool-calls.json"), toolCallsJson)
-    }
-
-    // Save adventure outline (step 1 only)
-    stepData.outline.foreach { outline =>
-      saveJson(stepDir.resolve("outline.json"), AdventureGenerator.outlineToJson(outline))
-    }
-  }
-
   /** Saves a new game's first step to be saved, then its game.json: a game is listed only once that step is complete.
     */
-  def saveNewGame(stepData: StepData, metadata: GameMetadata): SzorkResult[Unit] =
-    saveStep(stepData).flatMap(_ => saveGameMetadata(metadata))
+  def saveNewGame(step: Int, state: GameState, metadata: GameMetadata): SzorkResult[Unit] =
+    saveStep(step, state).flatMap(_ => saveGameMetadata(metadata))
 
   /** Saves a later step, then records it in the game's game.json. A game whose game.json is gone (it was deleted) is
     * not saved: nothing of it is written again.
     */
-  def saveNextStep(stepData: StepData): SzorkResult[Unit] =
+  def saveNextStep(step: Int, state: GameState): SzorkResult[Unit] =
     for {
-      metadata <- loadGameMetadata(stepData.metadata.gameId).left.map(e =>
+      metadata <- loadGameMetadata(state.gameId).left.map(e =>
         PersistenceError(s"Failed to save step: ${e.message}", e.cause, operation = "save"))
-      _ <- saveStep(stepData)
-      _ <- saveGameMetadata(GameMetadataHelper.afterStep(metadata, stepData))
+      _ <- saveStep(step, state)
+      _ <- saveGameMetadata(GameMetadataHelper.afterStep(metadata, step, state))
     } yield ()
 
-  /** Load a specific step. */
-  def loadStep(gameId: String, stepNumber: Int): SzorkResult[StepData] =
+  /** Load the game's state as of a step. */
+  def loadStep(gameId: String, stepNumber: Int): SzorkResult[GameState] =
     try {
       val stepDir = getStepDir(gameId, stepNumber)
 
@@ -218,68 +174,27 @@ object StepPersistence {
         return Left(NotFoundError(s"Step $stepNumber not found for game $gameId"))
       }
 
-      // Load step metadata
-      val metadata = StepMetadataCodec.fromJson(loadJson(stepDir.resolve("metadata.json")))
-
-      // Load game state
-      val gameState = GameStateCodec.fromJson(loadJson(stepDir.resolve("state.json")))
-
-      // Load user command (if present)
-      val commandPath = stepDir.resolve("command.txt")
-      val userCommand = if (Files.exists(commandPath)) Some(loadText(commandPath)) else None
-
-      // Load narration text
-      val narrationText = loadText(stepDir.resolve("response.txt"))
-
-      // Load structured response (if present)
-      val responsePath = stepDir.resolve("response.json")
-      val response = if (Files.exists(responsePath)) {
-        val json = loadJson(responsePath)
-        json.obj.get("type").map(_.str) match {
-          case Some("scene") =>
-            // GameScene.fromJson returns a Result, handle it
-            GameScene.fromJson(ujson.write(json("scene"))) match {
-              case Right(scene) => Some(SceneResponse(scene))
-              case Left(error) =>
-                logger.warn(s"Failed to parse scene in step $stepNumber for game $gameId: ${error.message}")
-                None
-            }
-          case _ => None
-        }
-      } else None
-
-      // Load tool calls (if present)
-      val toolCallsPath = stepDir.resolve("tool-calls.json")
-      val toolCalls = if (Files.exists(toolCallsPath)) {
-        loadJson(toolCallsPath).arr.map(ToolCallCodec.fromJson).toList
-      } else Nil
-
-      // Load adventure outline (if present)
-      val outlinePath = stepDir.resolve("outline.json")
-      val outline = if (Files.exists(outlinePath)) {
-        Some(AdventureGenerator.outlineFromJson(loadJson(outlinePath)))
-      } else None
-
+      val state = GameStateCodec.fromJson(loadJson(stepDir.resolve("state.json")))
       logger.debug(s"Loaded step $stepNumber for game $gameId")
-      Right(StepData(metadata, gameState, userCommand, narrationText, response, toolCalls, outline))
+      Right(state)
     } catch {
       case e: Exception =>
         logger.error(s"Failed to load step $stepNumber for game $gameId", e)
         Left(PersistenceError(s"Failed to load step: ${e.getMessage}", Some(e), operation = "load"))
     }
 
-  /** Load the latest step for a game: the step its game.json names, or, if that step cannot be read, the highest step
-    * that can (the game then carries on from there).
+  /** Load the game's state as of its latest step: the step its game.json names, or, if that step cannot be read, the
+    * highest step that can (the game then carries on from there).
     */
-  def loadLatestStep(gameId: String): SzorkResult[StepData] =
+  def loadLatestStep(gameId: String): SzorkResult[GameState] =
     loadGameMetadata(gameId).flatMap { metadata =>
       loadStep(gameId, metadata.currentStep).left.flatMap { error =>
         val earlier = listSteps(gameId).filter(_ < metadata.currentStep).reverse
-        earlier.iterator.map(step => step -> loadStep(gameId, step)).collectFirst { case (step, Right(data)) =>
+        earlier.iterator.map(step => step -> loadStep(gameId, step)).collectFirst { case (step, Right(state)) =>
           logger.warn(s"Step ${metadata.currentStep} of game $gameId cannot be read; loading step $step instead")
-          data
+          state
         } match {
-          case Some(data) => Right(data)
+          case Some(state) => Right(state)
           case None => Left(error)
         }
       }

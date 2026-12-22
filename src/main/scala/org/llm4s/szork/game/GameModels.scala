@@ -1,11 +1,5 @@
 package org.llm4s.szork.game
 
-import org.llm4s.szork.error._
-import org.llm4s.szork.error.ErrorHandling._
-import upickle.default.ReadWriter
-
-import scala.util.Try
-
 /** An exit from a scene: its direction (one of [[DungeonMasterOutput.Directions]]), the location it leads to, and what
   * lies that way, if the Dungeon Master said.
   */
@@ -13,7 +7,7 @@ case class Exit(
   direction: String,
   locationId: String,
   description: Option[String] = None
-) derives ReadWriter
+)
 
 /** What a Dungeon Master answer tells the game: a [[GameScene]] or a [[SimpleResponse]]. Read from the answer by
   * [[GameResponseValidator.read]].
@@ -33,7 +27,7 @@ case class GameScene(
   exits: List[Exit], // Available exits from this location
   items: List[String] = Nil, // Items present in this location
   npcs: List[String] = Nil // NPCs present in this location
-) extends GameResponseData derives ReadWriter
+) extends GameResponseData
 
 /** Any other answer: the player stays where they are. */
 case class SimpleResponse(
@@ -43,12 +37,3 @@ case class SimpleResponse(
   items: Option[List[String]] = None, // The items here now, when the action changed them
   npcs: Option[List[String]] = None // The characters here now, when the action changed them
 ) extends GameResponseData
-
-/** A scene as a step save stores it. */
-object GameScene {
-  def fromJson(json: String): SzorkResult[GameScene] =
-    Try(upickle.default.read[GameScene](json)).toEither.left.map(e =>
-      ParseError(s"Failed to read a scene: ${e.getMessage}", Some(e)))
-
-  def toJson(scene: GameScene): String = upickle.default.write(scene)
-}

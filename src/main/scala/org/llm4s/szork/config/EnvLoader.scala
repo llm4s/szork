@@ -10,7 +10,7 @@ trait ConfigReader {
   def getOrElse(key: String, default: String): String = get(key).getOrElse(default)
 }
 
-/** Reads `.env` (from the working directory or its parent) over the process environment. */
+/** Reads the process environment, which wins, and `.env` (from the working directory or its parent). */
 object EnvLoader extends ConfigReader {
   private val logger = org.slf4j.LoggerFactory.getLogger(getClass.getSimpleName)
 

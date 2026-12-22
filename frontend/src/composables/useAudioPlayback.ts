@@ -59,10 +59,8 @@ export function useAudioPlayback(options: AudioPlaybackOptions = {}) {
       track.loop = true;
       music = track;
       if (!backgroundMusicEnabled.value) return;
-      track.play().catch((error) => {
-        log("Error playing background music:", error);
-        if (music === track) music = null;
-      });
+      // A refused track is kept: it may only have been paused while it loaded, or have to wait for the player's click
+      track.play().catch((error) => log("Error playing background music:", error));
     } catch (error) {
       log("Error creating background music element:", error);
       music = null;

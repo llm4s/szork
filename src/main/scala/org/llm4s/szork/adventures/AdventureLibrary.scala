@@ -5,6 +5,7 @@ import org.llm4s.szork.error.*
 import org.llm4s.szork.error.ErrorHandling.*
 import org.llm4s.szork.game.{AdventureGenerator, AdventureOutline}
 import org.llm4s.szork.media.{AtomicFiles, MediaRef, PictureFiles}
+import org.llm4s.szork.media.Directories.deleteRecursively
 import org.slf4j.LoggerFactory
 import ujson.{Null, Obj, Value}
 
@@ -270,11 +271,6 @@ final class AdventureLibrary(val root: Path) {
     Using.resource(Files.newInputStream(file))(_.readNBytes(4))
 
   private def isMedia(file: Path): Boolean = isMediaName(file.getFileName.toString)
-
-  private def deleteRecursively(path: Path): Unit = {
-    if (Files.isDirectory(path)) Using.resource(Files.list(path))(_.forEach(deleteRecursively))
-    Files.deleteIfExists(path)
-  }
 }
 
 object AdventureLibrary {

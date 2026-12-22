@@ -9,10 +9,10 @@ import org.scalatest.BeforeAndAfterAll
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
 import scala.concurrent.duration._
-import scala.jdk.CollectionConverters._
 import org.llm4s.testkit.{Reply, ScriptedLLMClient}
 import org.llm4s.szork.api._
 import org.llm4s.szork.game.{GameEngine, IdGenerator}
+import org.llm4s.szork.media.Directories.deleteRecursively
 import org.llm4s.szork.persistence.StepPersistence
 import org.llm4s.szork.stubs.{LocalServer, ScriptedDm}
 
@@ -86,11 +86,6 @@ class SzorkServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
   override def afterAll(): Unit = {
     app.stop()
     deleteRecursively(saveRoot)
-  }
-
-  private def deleteRecursively(path: Path): Unit = {
-    if (Files.isDirectory(path)) Files.list(path).iterator().asScala.toList.foreach(deleteRecursively)
-    Files.deleteIfExists(path)
   }
 
   private def getJson(path: String): ujson.Value = ujson.read(requests.get(s"$http$path").text())

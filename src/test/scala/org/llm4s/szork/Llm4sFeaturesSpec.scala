@@ -37,7 +37,7 @@ class Llm4sFeaturesSpec extends AnyFunSuite with Matchers {
     }
     val engine = GameEngine.create(ScriptedDm(), "traced", tracing = Some(tracing))
     engine.initialize().isRight shouldBe true
-    engine.processCommand("go north", generateAudio = false, onTextChunk = Some(_ => ())).isRight shouldBe true
+    engine.processCommand("go north", onTextChunk = Some(_ => ())).isRight shouldBe true
 
     val runs = events.collect { case e: TraceEvent.AgentRunEnded => e }.toList
     runs.map(r => (r.agent, r.status.name)) shouldBe List.fill(2)((GameEngine.AgentId, "completed"))
@@ -52,11 +52,11 @@ class Llm4sFeaturesSpec extends AnyFunSuite with Matchers {
     val engine = GameEngine.create(looping, "looping")
     engine.initialize().isRight shouldBe true
 
-    val stuck = engine.processCommand("loop", generateAudio = false)
+    val stuck = engine.processCommand("loop")
     stuck.left.toOption.get.message should include("StepLimitReached")
     looping.calls.count(_.lastUserText.contains("loop")) shouldBe GameEngine.MaxModelCallsPerTurn
 
-    engine.processCommand("look", generateAudio = false).isRight shouldBe true
+    engine.processCommand("look").isRight shouldBe true
   }
 
   test("speech clients report a missing key as an error instead of throwing") {
@@ -92,7 +92,7 @@ class Llm4sFeaturesSpec extends AnyFunSuite with Matchers {
     val engine = GameEngine.create(llm, "correcting")
     engine.initialize().isRight shouldBe true
 
-    engine.processCommand("test", generateAudio = false).toOption.get.text shouldBe "The dust settles."
+    engine.processCommand("test").toOption.get.text shouldBe "The dust settles."
     // the turn took two calls: the prose, then the correction
     llm.calls.count(!_.lastUserText.contains(GameConstants.Prompts.INIT_ADVENTURE)) shouldBe 2
     // The correction request tells the model what was wrong
@@ -104,7 +104,7 @@ class Llm4sFeaturesSpec extends AnyFunSuite with Matchers {
     val engine = GameEngine.create(llm, "correcting-stream")
     engine.initialize().isRight shouldBe true
 
-    val response = engine.processCommand("test", generateAudio = false, onTextChunk = Some(_ => ()))
+    val response = engine.processCommand("test", onTextChunk = Some(_ => ()))
     response.toOption.get.text shouldBe "The dust settles."
   }
 }

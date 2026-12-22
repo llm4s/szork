@@ -23,13 +23,13 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
     val engine = GameEngine.create(repeating, "repeating")
     engine.initialize().isRight shouldBe true
 
-    engine.processCommand("take lamp", generateAudio = false).toOption.get.text shouldBe "You take the lamp."
+    engine.processCommand("take lamp").toOption.get.text shouldBe "You take the lamp."
     engine.getInventory shouldBe List("lamp")
     // the call, its repeat, and the answer
     repeating.calls.count(_.lastUserText.contains("take lamp")) shouldBe 3
 
     // the next turn may make the same call again
-    engine.processCommand("take lamp", generateAudio = false).isRight shouldBe true
+    engine.processCommand("take lamp").isRight shouldBe true
   }
 
   test("a turn that keeps looking things up is given no more tools, and answers") {
@@ -46,7 +46,7 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
     val engine = GameEngine.create(dithering, "dithering")
     engine.initialize().isRight shouldBe true
 
-    engine.processCommand("take lamp", generateAudio = false).toOption.get.text shouldBe "You take the lamp."
+    engine.processCommand("take lamp").toOption.get.text shouldBe "You take the lamp."
     engine.getInventory shouldBe List("lamp")
     // the rounds that had tools, then the call that had none
     val turn = dithering.calls.filter(_.lastUserText.contains("take lamp"))
@@ -54,7 +54,7 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
     engine.lastTurnUsage.map(_.modelCalls) shouldBe Some(ToolRoundsMiddleware.MaxRounds + 1L)
 
     // the next turn has its tools again
-    engine.processCommand("take lamp", generateAudio = false).isRight shouldBe true
+    engine.processCommand("take lamp").isRight shouldBe true
     val next = dithering.calls.takeRight(ToolRoundsMiddleware.MaxRounds + 1)
     next.map(_.options.tools.nonEmpty) shouldBe List.fill(ToolRoundsMiddleware.MaxRounds)(true) :+ false
   }
@@ -74,7 +74,7 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
     }
     val engine = GameEngine.create(llm, "spent")
     engine.initialize().isRight shouldBe true
-    engine.processCommand("find a way out", generateAudio = false).isRight shouldBe true
+    engine.processCommand("find a way out").isRight shouldBe true
 
     val results = engine.getMessages.collect { case t: ToolMessage => t.content }
     results.init.foreach(_ should include("\"success\":false"))
@@ -110,7 +110,7 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
     val engine = GameEngine.create(llm, "rereading")
     engine.initialize().isRight shouldBe true
 
-    engine.processCommand("check the door", generateAudio = false).isRight shouldBe true
+    engine.processCommand("check the door").isRight shouldBe true
     val results = engine.getMessages.collect { case t: ToolMessage => t.toolCallId.asString -> t.content }.toMap
     // read-2 and read-3 come in one response, whose tool calls llm4s runs concurrently: whichever reaches the
     // middleware first runs (the location changed since the first read), and the other is refused as a repeat
@@ -137,7 +137,7 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
     }
     val engine = GameEngine.create(llm, "refused")
     engine.initialize().isRight shouldBe true
-    engine.processCommand("open the trapdoor", generateAudio = false).isRight shouldBe true
+    engine.processCommand("open the trapdoor").isRight shouldBe true
 
     val results = engine.getMessages.collect { case t: ToolMessage => t.content }
     results should have size 3
@@ -191,7 +191,7 @@ class RepeatedToolCallsSpec extends AnyFunSuite with Matchers {
     val engine = GameEngine.create(llm, "setting-back")
     engine.initialize().isRight shouldBe true
 
-    engine.processCommand("fiddle with the door", generateAudio = false).isRight shouldBe true
+    engine.processCommand("fiddle with the door").isRight shouldBe true
     engine.getWorldState.location(None).get.flags shouldBe Map("door" -> "open")
   }
 }

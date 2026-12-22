@@ -24,7 +24,7 @@ class GameEngineValidationSpec extends AnyFunSuite with Matchers {
     val (before, messages) = (engine.getCurrentScene, engine.getMessages)
     val callsBefore = llm.callCount
 
-    engine.processCommand("enter", generateAudio = false).isLeft shouldBe true
+    engine.processCommand("enter").isLeft shouldBe true
     llm.callCount - callsBefore shouldBe 2 // the answer, and llm4s's one correction
     val correction = llm.lastCall.get.messages.last.content
     correction should include("$.locationId: 'Crypt Door' is not a location id")

@@ -22,8 +22,8 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
     engine.getMessages.collect { case u: UserMessage => u.content } shouldBe Vector(
       GameConstants.Prompts.INIT_ADVENTURE)
 
-    engine.processCommand("look", generateAudio = false).isRight shouldBe true
-    engine.processCommand("go north", generateAudio = false).isRight shouldBe true
+    engine.processCommand("look").isRight shouldBe true
+    engine.processCommand("go north").isRight shouldBe true
 
     val messages = engine.getMessages
     messages.collect { case u: UserMessage => u.content } shouldBe Vector(
@@ -41,7 +41,7 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
 
     val streamed = new StringBuilder()
     val result =
-      engine.processCommand("go north", generateAudio = false, onTextChunk = Some(chunk => streamed.append(chunk)))
+      engine.processCommand("go north", onTextChunk = Some(chunk => streamed.append(chunk)))
 
     result.isRight shouldBe true
     result.toOption.get.text should include("small hall")
@@ -54,14 +54,14 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
   test("a restored game continues its saved conversation on a new thread") {
     val original = newEngine("save-test")
     original.initialize().isRight shouldBe true
-    original.processCommand("go north", generateAudio = false).isRight shouldBe true
+    original.processCommand("go north").isRight shouldBe true
     val saved = original.getGameState("game-1", None, None)
 
     val restored = newEngine("restore-test")
     restored.restoreGameState(saved)
     restored.getMessages shouldBe original.getMessages
 
-    val next = restored.processCommand("examine wall", generateAudio = false)
+    val next = restored.processCommand("examine wall")
     next.isRight shouldBe true
     restored.getMessages.collect { case u: UserMessage => u.content } shouldBe Vector(
       GameConstants.Prompts.INIT_ADVENTURE,
@@ -77,7 +77,7 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
     val engine = GameEngine.create(llmClient = llm, sessionId = "tool-test")
     engine.initialize().isRight shouldBe true
 
-    engine.processCommand("take lantern", generateAudio = false).isRight shouldBe true
+    engine.processCommand("take lantern").isRight shouldBe true
 
     engine.getInventory should contain("brass lantern")
     val toolResults = engine.getMessages.collect { case t: ToolMessage => t }
@@ -123,7 +123,7 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
     restored.restoreGameState(broken)
     restored.getMessages shouldBe original.getMessages.toVector :+ UserMessage("look")
 
-    restored.processCommand("examine wall", generateAudio = false).isRight shouldBe true
+    restored.processCommand("examine wall").isRight shouldBe true
   }
 
   test("an item the player carries is not also listed in the scene") {
@@ -148,8 +148,8 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
     engine.getCurrentScene.get.items shouldBe List("Brass Lamp", "rope")
 
     // taken with an answer that does not say what is left, then seen again in a scene that still lists it
-    engine.processCommand("take lamp", generateAudio = false).toOption.get.scene.get.items shouldBe List("rope")
-    engine.processCommand("look", generateAudio = false).toOption.get.scene.get.items shouldBe List("rope")
+    engine.processCommand("take lamp").toOption.get.scene.get.items shouldBe List("rope")
+    engine.processCommand("look").toOption.get.scene.get.items shouldBe List("rope")
     engine.getCurrentScene.get.items shouldBe List("rope")
   }
 
@@ -169,7 +169,7 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
     engine.getWorldState.location(None).get.flags shouldBe Map.empty
     engine.getMessages shouldBe messagesBefore
     // the next turn continues from the conversation as it was
-    engine.processCommand("look", generateAudio = false).isRight shouldBe true
+    engine.processCommand("look").isRight shouldBe true
     engine.getMessages.collect { case u: UserMessage => u.content } shouldBe Vector(
       GameConstants.Prompts.INIT_ADVENTURE,
       "look")
@@ -181,7 +181,7 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
     engine.initialize().isRight shouldBe true
     val before = engine.getMessages
 
-    leavesTheGameAsItWas(engine, engine.processCommand("take lamp", generateAudio = false), before)
+    leavesTheGameAsItWas(engine, engine.processCommand("take lamp"), before)
   }
 
   test("a turn stopped at the step limit is a failed turn: nothing of it is kept") {
@@ -191,7 +191,7 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
     engine.initialize().isRight shouldBe true
     val before = engine.getMessages
 
-    val stopped = engine.processCommand("take lamp", generateAudio = false)
+    val stopped = engine.processCommand("take lamp")
     stopped.left.toOption.get.message should include("StepLimitReached")
     leavesTheGameAsItWas(engine, stopped, before)
   }
@@ -203,13 +203,13 @@ class GameEngineAgentSpec extends AnyFunSuite with Matchers {
     }
     val original = GameEngine.create(tookTheLantern, "created", clock = new At(1000L))
     original.initialize().isRight shouldBe true
-    original.processCommand("take lantern", generateAudio = false).isRight shouldBe true
+    original.processCommand("take lantern").isRight shouldBe true
     val saved = original.getGameState("game-1", None, None)
     saved.createdAt shouldBe 1000L
 
     val restored = GameEngine.create(tookTheLantern, "restored", clock = new At(9000L))
     restored.initialize().isRight shouldBe true
-    restored.processCommand("go north", generateAudio = false).isRight shouldBe true
+    restored.processCommand("go north").isRight shouldBe true
     restored.locationChangedLastTurn shouldBe true
     restored.restoreGameState(saved)
 

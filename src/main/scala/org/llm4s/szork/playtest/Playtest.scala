@@ -253,7 +253,7 @@ object Playtest {
           chosen.left.foreach(why => log(s"[the player could not choose: $why; looking around]"))
           val command = chosen.getOrElse("look")
           val before = engine.getWorldState
-          val result = engine.processCommand(command, generateAudio = false)
+          val result = engine.processCommand(command)
           val turn = PlayedTurn(
             number = played.size + 1,
             command = command,
@@ -303,7 +303,7 @@ object Playtest {
         engine <- newGame(outline, config, engines)
         _ <- engine.initialize()
         start = engine.getWorldState.currentLocation
-        _ <- engine.processCommand(command, generateAudio = false)
+        _ <- engine.processCommand(command)
       } yield (start, engine.getWorldState.currentLocation)
       outcome match {
         case Right((start, end)) if end.contains(exit.targetId) =>

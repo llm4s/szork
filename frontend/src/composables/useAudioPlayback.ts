@@ -117,6 +117,7 @@ export function useAudioPlayback(options: AudioPlaybackOptions = {}) {
     narrationEnabled,
     backgroundMusicEnabled,
     playNarration,
+    stopNarration,
     playBackgroundMusic,
     stopBackgroundMusic,
     stopAll,

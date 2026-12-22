@@ -70,7 +70,7 @@ class WireFormatSpec extends AnyFunSuite with Matchers {
     FakeAnthropic.using(_ => openingAnswer) { api =>
       val engine = GameEngine.create(api.client(), "wire", adventureOutline = Some(outline))
       engine.initialize() shouldBe Right("You stand in the hall.")
-      engine.processCommand("look", generateAudio = false).isRight shouldBe true
+      engine.processCommand("look").isRight shouldBe true
 
       val opening = api.requests.head
       FakeAnthropic.systemOf(opening) should include("The Wire")

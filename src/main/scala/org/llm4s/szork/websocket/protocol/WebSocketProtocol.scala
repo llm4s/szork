@@ -37,6 +37,7 @@ object ServerMessage {
     TranscriptionMessage.rw,
     ImageReadyMessage.rw,
     MusicReadyMessage.rw,
+    NarrationReadyMessage.rw,
     MediaFailedMessage.rw,
     SaveFailedMessage.rw,
     ErrorMessage.rw,
@@ -133,7 +134,6 @@ case class GameStartedMessage(
   text: String,
   messageIndex: Int,
   scene: Option[SceneData] = None,
-  audio: Option[String] = None,
   hasImage: Boolean,
   hasMusic: Boolean,
   ttsEnabled: Boolean,
@@ -242,7 +242,6 @@ case class StreamCompleteMessage(
   totalChunks: Int,
   duration: Long,
   scene: Option[SceneData] = None,
-  audio: Option[String] = None,
   hasImage: Boolean,
   hasMusic: Boolean
 ) extends ServerMessage
@@ -276,6 +275,17 @@ case class MusicReadyMessage(
 ) extends ServerMessage
 object MusicReadyMessage {
   implicit val rw: ReadWriter[MusicReadyMessage] = macroRW
+}
+
+/** An answer's narration as speech (Base64 MP3), when it is ready. It is not announced, and nothing is sent if it
+  * cannot be made or a newer answer has overtaken it.
+  */
+case class NarrationReadyMessage(
+  messageIndex: Int,
+  audio: String
+) extends ServerMessage
+object NarrationReadyMessage {
+  implicit val rw: ReadWriter[NarrationReadyMessage] = macroRW
 }
 
 /** The kind of media a [[MediaFailedMessage]] is about; sent as "image" or "music". */

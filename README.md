@@ -119,10 +119,10 @@ The browser talks to the server two ways, both through the Vite dev server's pro
 - **HTTP** (`/api`, port 8090): the features available, the saved games and the ready-made adventures, checking a
   custom theme, and designing an adventure. [frontend/README.md](frontend/README.md) lists the routes.
 - **WebSocket** (`/ws`, port 9002): the game itself. A new or loaded game, each command, the narration as it is
-  written, and the pictures and music when they are ready. A browser that reconnects resumes its game; a game whose
-  session has expired is loaded again from its save. The messages are defined in
-  [`WebSocketProtocol.scala`](src/main/scala/org/llm4s/szork/websocket/protocol/WebSocketProtocol.scala) and mirrored in
-  [`WebSocketProtocol.ts`](frontend/src/types/WebSocketProtocol.ts).
+  written, and the spoken narration, pictures and music when they are ready. A browser that reconnects resumes its
+  game; a game whose session has expired is loaded again from its save. The messages are defined in
+  [`WebSocketProtocol.scala`](src/main/scala/org/llm4s/szork/websocket/protocol/WebSocketProtocol.scala) and mirrored
+  in [`WebSocketProtocol.ts`](frontend/src/types/WebSocketProtocol.ts).
 
 A new adventure is designed by one agent (`AdventureGenerator`): it answers with an outline, its locations and their
 exits, items, characters, puzzles and quests, in a schema llm4s holds it to. The outline goes into the Dungeon Master's
@@ -151,8 +151,9 @@ A game is one llm4s agent thread, and each command is the next turn on it.
 7. The narration streams to the browser as the model writes it, read from the partial JSON with llm4s's `PartialJson`.
 8. A turn is whole or nothing. One that fails or ends at a limit leaves the conversation, inventory and world as they
    were, and the player is told to send the command again.
-9. A completed turn is saved as a step under `szork-saves/<game-id>/`. Then, on their own thread pools, the picture of
-   a new place is drawn (or the one it already has is sent) and the music for its mood is sent.
+9. A completed turn's answer is sent, and the turn is saved as a step under `szork-saves/<game-id>/`. Meanwhile, off the
+   game's queue, the narration is spoken, the picture of a new place is drawn (or the one it already has is sent) and
+   the music for its mood is sent.
 
 ### Code layout
 

@@ -133,6 +133,7 @@ const {
   setScrollCallback,
   setPlayBackgroundMusicCallback,
   setPlayAudioNarrationCallback,
+  setStopAudioNarrationCallback,
   clearMessages,
   addLocalMessage,
   loadFailed,
@@ -148,8 +149,15 @@ const {
   errorMessage,
   showError,
 } = useWebSocketGame();
-const { narrationEnabled, backgroundMusicEnabled, playNarration, playBackgroundMusic, stopBackgroundMusic, stopAll } =
-  useAudioPlayback({ log });
+const {
+  narrationEnabled,
+  backgroundMusicEnabled,
+  playNarration,
+  stopNarration,
+  playBackgroundMusic,
+  stopBackgroundMusic,
+  stopAll,
+} = useAudioPlayback({ log });
 
 /** Which screen is shown: the intro, the game list, a new adventure's setup, or the game. */
 const screen = ref<"intro" | "selection" | "setup" | "game">("intro");
@@ -381,6 +389,7 @@ onMounted(async () => {
   });
   setPlayBackgroundMusicCallback(playBackgroundMusic);
   setPlayAudioNarrationCallback(playNarration);
+  setStopAudioNarrationCallback(stopNarration);
 
   try {
     await connect();

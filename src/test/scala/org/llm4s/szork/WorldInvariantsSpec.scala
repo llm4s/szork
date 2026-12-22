@@ -79,7 +79,7 @@ class WorldInvariantsSpec extends AnyFunSuite with Matchers {
 
     (1 to turns).foldLeft(Vector.empty[PlayedTurn]) { (played, number) =>
       val before = engine.getWorldState
-      val result = engine.processCommand(s"command $number", generateAudio = false)
+      val result = engine.processCommand(s"command $number")
       val after = engine.getWorldState
       val turn = PlayedTurn(
         number,
@@ -120,7 +120,7 @@ class WorldInvariantsSpec extends AnyFunSuite with Matchers {
     val outline = randomOutline(random, size = 5)
     val first = GameEngine.create(randomDm(random, outline), "before", adventureOutline = Some(outline))
     first.initialize().isRight shouldBe true
-    (1 to 10).foreach(n => first.processCommand(s"command $n", generateAudio = false))
+    (1 to 10).foreach(n => first.processCommand(s"command $n"))
 
     val second = GameEngine.create(randomDm(random, outline), "after", adventureOutline = Some(outline))
     second.restoreGameState(first.getGameState("game", None, None))
@@ -128,7 +128,7 @@ class WorldInvariantsSpec extends AnyFunSuite with Matchers {
 
     (1 to 20).foreach { n =>
       val before = second.getWorldState
-      val result = second.processCommand(s"later $n", generateAudio = false)
+      val result = second.processCommand(s"later $n")
       val turn = PlayedTurn(n, s"later $n", result.fold(_ => "", _.text), before, second.getWorldState, None, Nil)
       withClue(s"turn $n: ")(
         PlaytestChecks.turn(turn.copy(error = result.left.toOption.map(_.message)), Nil).filter(_.hard) shouldBe Nil)

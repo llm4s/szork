@@ -90,7 +90,6 @@ export interface GameStartedMessage {
     text: string;
     messageIndex: number;
     scene?: SceneData;
-    audio?: string;
     hasImage: boolean;
     hasMusic: boolean;
   };
@@ -175,7 +174,6 @@ export interface StreamCompleteMessage {
     totalChunks: number;
     duration: number;
     scene?: SceneData;
-    audio?: string;
     hasImage: boolean;
     hasMusic: boolean;
   };
@@ -208,6 +206,16 @@ export interface MusicReadyMessage {
     music?: string;
     /** Where to fetch the track, when it is the adventure library's. */
     url?: string;
+  };
+}
+
+/** An answer's narration as speech; not announced, and not sent if it cannot be made or a newer answer has overtaken it. */
+export interface NarrationReadyMessage {
+  type: "narrationReady";
+  data: {
+    messageIndex: number;
+    /** Base64 MP3. */
+    audio: string;
   };
 }
 
@@ -262,6 +270,7 @@ export type ServerMessage =
   | TranscriptionMessage
   | ImageReadyMessage
   | MusicReadyMessage
+  | NarrationReadyMessage
   | MediaFailedMessage
   | SaveFailedMessage
   | ErrorMessage

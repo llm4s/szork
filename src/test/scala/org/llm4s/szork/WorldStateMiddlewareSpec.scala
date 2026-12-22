@@ -81,7 +81,7 @@ class WorldStateMiddlewareSpec extends AnyFunSuite with Matchers {
       contextWindow = window)
 
   private def play(engine: GameEngine, commands: String*): Unit = commands.foreach { command =>
-    withClue(command)(engine.processCommand(command, generateAudio = false).isRight shouldBe true)
+    withClue(command)(engine.processCommand(command).isRight shouldBe true)
   }
 
   /** The model calls `body` made. */
@@ -96,7 +96,7 @@ class WorldStateMiddlewareSpec extends AnyFunSuite with Matchers {
     val engine = newEngine(llm)
     engine.initialize().isRight shouldBe true
     play(engine, "take iron key", "look")
-    engine.processCommand("examine wall", generateAudio = false, onTextChunk = Some(_ => ())).isRight shouldBe true
+    engine.processCommand("examine wall", onTextChunk = Some(_ => ())).isRight shouldBe true
 
     llm.calls.size should be > 4
     llm.calls.foreach { call =>

@@ -31,10 +31,10 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
     val a = GameEngine.create(takingLLM(), sessionId = "a")
     val b = GameEngine.create(takingLLM(), sessionId = "b")
     a.initialize().isRight shouldBe true
-    a.processCommand("take lamp", generateAudio = false).isRight shouldBe true
+    a.processCommand("take lamp").isRight shouldBe true
 
     b.initialize().isRight shouldBe true // starting another game must not clear a's inventory
-    b.processCommand("take rope", generateAudio = false).isRight shouldBe true
+    b.processCommand("take rope").isRight shouldBe true
 
     a.getInventory shouldBe List("lamp")
     b.getInventory shouldBe List("rope")
@@ -50,7 +50,7 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
     val llm = ScriptedDm()
     val restored = GameEngine.create(llm, sessionId = "restored")
     restored.restoreGameState(saved)
-    restored.processCommand("look", generateAudio = false).isRight shouldBe true
+    restored.processCommand("look").isRight shouldBe true
 
     val systemPrompts = llm.lastCall.get.messages.collect { case s: SystemMessage => s.content }
     systemPrompts.last should include("The Sunken Vault")
@@ -63,7 +63,7 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
     val engine = GameEngine.create(fixedAnswerLLM(answer), sessionId = "long")
     engine.initialize().isRight shouldBe true
 
-    val response = engine.processCommand("test", generateAudio = false)
+    val response = engine.processCommand("test")
     response.toOption.get.text shouldBe longNarration
     engine.popValidationIssues().get.mkString should include("narrationText too long")
     engine.popValidationIssues() shouldBe None // reported once
@@ -72,7 +72,7 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
   test("a save records the places the world state has visited, and a restored game shows the same scene") {
     val engine = GameEngine.create(ScriptedDm(), sessionId = "visits")
     engine.initialize().isRight shouldBe true
-    engine.processCommand("go north", generateAudio = false).isRight shouldBe true
+    engine.processCommand("go north").isRight shouldBe true
     val saved = engine.getGameState("game-1", None, None)
     saved.visitedLocations shouldBe Set("cavern_entrance", "hall")
 
@@ -87,29 +87,29 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
     engine.initialize().isRight shouldBe true
     engine.locationChangedLastTurn shouldBe true // first scene
 
-    engine.processCommand("go north", generateAudio = false).isRight shouldBe true
+    engine.processCommand("go north").isRight shouldBe true
     engine.locationChangedLastTurn shouldBe true
     engine.locationChangedLastTurn shouldBe true
 
-    engine.processCommand("examine wall", generateAudio = false).isRight shouldBe true
+    engine.processCommand("examine wall").isRight shouldBe true
     engine.locationChangedLastTurn shouldBe false
     engine.locationChangedLastTurn shouldBe false
 
-    engine.processCommand("go north", generateAudio = false).isRight shouldBe true // same hall again
+    engine.processCommand("go north").isRight shouldBe true // same hall again
     engine.locationChangedLastTurn shouldBe false
   }
 
   test("each narration is recorded once in the transcript") {
     val engine = GameEngine.create(ScriptedDm(), sessionId = "transcript")
     engine.initialize().isRight shouldBe true
-    engine.processCommand("go north", generateAudio = false).isRight shouldBe true
+    engine.processCommand("go north").isRight shouldBe true
 
     val transcript = engine.getTranscript.map(e => e.role -> e.content)
     transcript.map(_._1) shouldBe List("assistant", "user", "assistant")
     transcript.last._2 should include("small hall")
   }
 
-  test("narration audio comes only from the configured TTS client, and only when requested") {
+  test("narration audio comes only from the configured TTS client, and playing a turn makes none") {
     var calls = 0
     val tts = new FakeTTSClient {
       override def synthesizeToBase64(text: String, voice: String) = {
@@ -119,26 +119,12 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
     val engine = GameEngine.create(ScriptedDm(), sessionId = "tts", ttsClient = Some(tts))
     engine.initialize().isRight shouldBe true
 
-    engine
-      .processCommand("look", generateAudio = false, onTextChunk = Some(_ => ()))
-      .toOption
-      .get
-      .audioBase64 shouldBe None
+    engine.processCommand("look", onTextChunk = Some(_ => ())).isRight shouldBe true
     calls shouldBe 0
-    engine
-      .processCommand("look", generateAudio = true, onTextChunk = Some(_ => ()))
-      .toOption
-      .get
-      .audioBase64 shouldBe Some("FAKE_AUDIO_BASE64")
+    engine.narrate("You look around.") shouldBe Some("FAKE_AUDIO_BASE64")
     calls shouldBe 1
 
-    val noTts = GameEngine.create(ScriptedDm(), sessionId = "no-tts")
-    noTts.initialize().isRight shouldBe true
-    noTts
-      .processCommand("look", generateAudio = true, onTextChunk = Some(_ => ()))
-      .toOption
-      .get
-      .audioBase64 shouldBe None
+    GameEngine.create(ScriptedDm(), sessionId = "no-tts").narrate("Hello") shouldBe None
   }
 
   test("narration is spoken in the voice the engine is given") {
@@ -149,20 +135,18 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
       }
     }
     val engine = GameEngine.create(ScriptedDm(), sessionId = "voice", ttsClient = Some(tts), narrationVoice = "onyx")
-    engine.initialize().isRight shouldBe true
-    engine.processCommand("look", generateAudio = true).isRight shouldBe true
     engine.narrate("Hello")
-    voices shouldBe List("onyx", "onyx")
+    voices shouldBe List("onyx")
   }
 
   test("step data records only the tool calls of the latest turn") {
     val engine = GameEngine.create(takingLLM(), sessionId = "steps")
     engine.initialize().isRight shouldBe true
-    engine.processCommand("take lamp", generateAudio = false).isRight shouldBe true
+    engine.processCommand("take lamp").isRight shouldBe true
     engine.createStepData("g", None, None, Some("take lamp"), "", None, 0).toolCalls.map(_.name) shouldBe List(
       "add_inventory_item")
 
-    engine.processCommand("look", generateAudio = false).isRight shouldBe true
+    engine.processCommand("look").isRight shouldBe true
     engine.createStepData("g", None, None, Some("look"), "", None, 0).toolCalls shouldBe empty
   }
 }

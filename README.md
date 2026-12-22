@@ -151,9 +151,9 @@ A game is one llm4s agent thread, and each command is the next turn on it.
 7. The narration streams to the browser as the model writes it, read from the partial JSON with llm4s's `PartialJson`.
 8. A turn is whole or nothing. One that fails or ends at a limit leaves the conversation, inventory and world as they
    were, and the player is told to send the command again.
-9. A completed turn's answer is sent, and the turn is saved as a step under `szork-saves/<game-id>/`. Meanwhile, off the
-   game's queue, the narration is spoken, the picture of a new place is drawn (or the one it already has is sent) and
-   the music for its mood is sent.
+9. A completed turn's answer is sent, and the turn is saved as a step under `szork-saves/<game-id>/`, where the last
+   five steps are kept. Meanwhile, off the game's queue, the narration is spoken, the picture of a new place is drawn
+   (or the one it already has is sent) and the music for its mood is sent.
 
 ### Code layout
 

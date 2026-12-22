@@ -138,6 +138,20 @@ class MediaCacheSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
     MediaCache.getCachedImage(game, "a", "again", "pixel") shouldBe Some(b64("two"))
   }
 
+  test("pruning leaves folders that are not games alone") {
+    val notes = root.resolve("holiday").resolve("notes.txt")
+    val photo = root.resolve("holiday").resolve("images").resolve("beach.png")
+    val page = root.resolve("shop").resolve("index.html")
+    List(notes, photo, page).foreach { file =>
+      Files.createDirectories(file.getParent)
+      Files.writeString(file, "mine")
+    }
+
+    // Everything expired, and no room for anything
+    MediaCache.prune(now = System.currentTimeMillis() + 10000, ttlMs = 1000, maxBytes = 0)
+    List(notes, photo, page).filterNot(Files.exists(_)) shouldBe Nil
+  }
+
   test("a prune is not run for every picture stored") {
     val now = System.currentTimeMillis() + 365L * 24 * 3600 * 1000
     MediaCache.pruneIfDue(now = now, intervalMs = 60000) shouldBe true

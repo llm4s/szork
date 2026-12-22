@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
-import axios from "axios";
 import AdventureSetup from "./AdventureSetup.vue";
 import { mountWithVuetify } from "@/test/mountWithVuetify";
+import { getJson, postJson } from "@/services/http";
 import type { AdventureConfig, AdventureOutline, FeatureFlags } from "@/types/api";
 
-vi.mock("axios");
+vi.mock("@/services/http");
 
 const flags: FeatureFlags = {
   llm: { provider: "openai", available: true },
@@ -38,8 +38,8 @@ describe("AdventureSetup", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(axios.get).mockResolvedValue({ data: flags });
-    vi.mocked(axios.post).mockResolvedValue({ data: { status: "success", outline } });
+    vi.mocked(getJson).mockResolvedValue(flags);
+    vi.mocked(postJson).mockResolvedValue({ status: "success", outline });
   });
 
   afterEach(() => {
@@ -64,7 +64,7 @@ describe("AdventureSetup", () => {
     await flushPromises();
     await vi.runAllTimersAsync();
 
-    expect(axios.post).toHaveBeenCalledWith("/api/game/generate-adventure", {
+    expect(postJson).toHaveBeenCalledWith("/api/game/generate-adventure", {
       theme: expect.objectContaining({ id: "underground", name: "Underground Realm" }),
       artStyle: { id: "illustration", name: "Pencil Art" },
     });
@@ -76,10 +76,8 @@ describe("AdventureSetup", () => {
   });
 
   it("keeps the adventure in the library when asked, and plays it from there", async () => {
-    vi.mocked(axios.post).mockImplementation(async (url: string) =>
-      url === "/api/adventures"
-        ? { data: { status: "success", id: "the-lost-mine" } }
-        : { data: { status: "success", outline } }
+    vi.mocked(postJson).mockImplementation(async (url: string) =>
+      url === "/api/adventures" ? { status: "success", id: "the-lost-mine" } : { status: "success", outline }
     );
     const wrapper = await mountSetup();
     await wrapper.findAll(".theme-card")[0].trigger("click");
@@ -90,7 +88,7 @@ describe("AdventureSetup", () => {
     await flushPromises();
     await vi.runAllTimersAsync();
 
-    expect(axios.post).toHaveBeenCalledWith("/api/adventures", {
+    expect(postJson).toHaveBeenCalledWith("/api/adventures", {
       outline,
       theme: expect.objectContaining({ id: "underground" }),
       artStyle: { id: "illustration", name: "Pencil Art" },
@@ -100,10 +98,10 @@ describe("AdventureSetup", () => {
   });
 
   it("validates a custom theme and uses the enhanced description", async () => {
-    vi.mocked(axios.post).mockImplementation(async (url: string) =>
+    vi.mocked(postJson).mockImplementation(async (url: string) =>
       url === "/api/game/validate-theme"
-        ? { data: { valid: true, enhancedTheme: "An enhanced airship adventure" } }
-        : { data: { status: "success", outline } }
+        ? { valid: true, enhancedTheme: "An enhanced airship adventure" }
+        : { status: "success", outline }
     );
     const wrapper = await mountSetup();
     await wrapper.find(".custom-theme").trigger("click");
@@ -121,12 +119,10 @@ describe("AdventureSetup", () => {
 
   it("continues with a custom theme on the click that ends its editing", async () => {
     let finishValidation: (value: unknown) => void = () => {};
-    vi.mocked(axios.post).mockImplementation(
+    vi.mocked(postJson).mockImplementation(
       (url: string) =>
         new Promise((resolve) =>
-          url === "/api/game/validate-theme"
-            ? (finishValidation = resolve)
-            : resolve({ data: { status: "success", outline } })
+          url === "/api/game/validate-theme" ? (finishValidation = resolve) : resolve({ status: "success", outline })
         )
     );
     const wrapper = await mountSetup();
@@ -137,14 +133,14 @@ describe("AdventureSetup", () => {
     expect(wrapper.find(".continue-btn").attributes("disabled")).toBeUndefined();
 
     await wrapper.find(".continue-btn").trigger("click");
-    finishValidation({ data: { valid: true } });
+    finishValidation({ valid: true });
     await flushPromises();
     expect(wrapper.find(".style-card").exists()).toBe(true);
-    expect(vi.mocked(axios.post).mock.calls.filter(([url]) => url === "/api/game/validate-theme")).toHaveLength(1);
+    expect(vi.mocked(postJson).mock.calls.filter(([url]) => url === "/api/game/validate-theme")).toHaveLength(1);
   });
 
   it("says when the adventure cannot be designed, and lets the player try again", async () => {
-    vi.mocked(axios.post).mockRejectedValueOnce(new Error("Network Error"));
+    vi.mocked(postJson).mockRejectedValueOnce(new Error("Network Error"));
     const wrapper = await mountSetup();
     await wrapper.findAll(".theme-card")[0].trigger("click");
     await wrapper.find(".continue-btn").trigger("click");
@@ -163,7 +159,7 @@ describe("AdventureSetup", () => {
   });
 
   it("lets the player play without a designed adventure when it cannot be designed", async () => {
-    vi.mocked(axios.post).mockResolvedValue({ data: { status: "error", message: "The designer gave up" } });
+    vi.mocked(postJson).mockResolvedValue({ status: "error", message: "The designer gave up" });
     const wrapper = await mountSetup();
     await wrapper.findAll(".theme-card")[0].trigger("click");
     await wrapper.find(".continue-btn").trigger("click");
@@ -191,7 +187,7 @@ describe("AdventureSetup", () => {
 
     await wrapper.find(".begin-adventure-btn").trigger("click");
     await flushPromises();
-    expect(axios.post).not.toHaveBeenCalled();
+    expect(postJson).not.toHaveBeenCalled();
     const [[config]] = wrapper.emitted("adventure-ready") as [[AdventureConfig]];
     expect(config).toEqual({ ...previous, theme: expect.objectContaining({ id: "underground" }) });
   });

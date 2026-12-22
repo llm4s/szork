@@ -4,7 +4,7 @@
  */
 
 import { ref } from "vue";
-import axios from "axios";
+import { postJson } from "@/services/http";
 import type { AdventureOutline, StyleChoice, ThemeChoice } from "@/types/api";
 
 /** The `/api/game/generate-adventure` response. */
@@ -42,18 +42,18 @@ export function useAdventureDesign() {
       progress.value = Math.min(progress.value + 15, 90);
     }, 2000);
     try {
-      const response = await axios.post<GenerationResponse>("/api/game/generate-adventure", {
+      const response = await postJson<GenerationResponse>("/api/game/generate-adventure", {
         theme,
         artStyle: style,
       });
-      if (response.data.status !== "success") throw new Error(response.data.message || "the designer failed");
+      if (response.status !== "success") throw new Error(response.message || "the designer failed");
       clearInterval(ticker);
-      designed.value = response.data.outline;
+      designed.value = response.outline;
       status.value = "Adventure ready! Starting your journey...";
       progress.value = 100;
       // A moment to show it is done
       await new Promise((resolve) => setTimeout(resolve, 1500));
-      return response.data.outline;
+      return response.outline;
     } finally {
       clearInterval(ticker);
     }
@@ -62,9 +62,9 @@ export function useAdventureDesign() {
   /** Adds the outline to the adventure library; its id there, or undefined if it could not be kept. */
   const keep = async (outline: AdventureOutline, theme: ThemeChoice, style: StyleChoice) => {
     try {
-      const response = await axios.post<KeepResponse>("/api/adventures", { outline, theme, artStyle: style });
-      if (response.data.status === "success") return response.data.id;
-      console.warn("The adventure was not kept:", response.data.message);
+      const response = await postJson<KeepResponse>("/api/adventures", { outline, theme, artStyle: style });
+      if (response.status === "success") return response.id;
+      console.warn("The adventure was not kept:", response.message);
     } catch (error) {
       console.warn("The adventure was not kept:", error);
     }

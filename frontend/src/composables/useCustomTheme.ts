@@ -4,7 +4,7 @@
  */
 
 import { computed, ref } from "vue";
-import axios from "axios";
+import { postJson } from "@/services/http";
 
 /** The `/api/game/validate-theme` response. */
 interface ThemeValidation {
@@ -50,12 +50,12 @@ export function useCustomTheme() {
 
     validating.value = true;
     try {
-      const response = await axios.post<ThemeValidation>("/api/game/validate-theme", { theme });
-      verdict.value = response.data.valid
-        ? { description: theme, theme: response.data.enhancedTheme || theme }
+      const response = await postJson<ThemeValidation>("/api/game/validate-theme", { theme });
+      verdict.value = response.valid
+        ? { description: theme, theme: response.enhancedTheme || theme }
         : {
             description: theme,
-            error: response.data.message || "This theme may not work well for an adventure game",
+            error: response.message || "This theme may not work well for an adventure game",
           };
     } catch (failure) {
       console.error("Error validating theme:", failure);

@@ -3,7 +3,7 @@
  */
 
 import { computed, ref } from "vue";
-import axios from "axios";
+import { getJson } from "@/services/http";
 import type { FeatureFlag, FeatureFlags } from "@/types/api";
 
 /** The features a player can switch on or off for a game. */
@@ -34,8 +34,7 @@ export function useFeatureFlags() {
   const load = async () => {
     loading.value = true;
     try {
-      const response = await axios.get<FeatureFlags>("/api/feature-flags", { timeout: 3000 });
-      flags.value = response.data;
+      flags.value = await getJson<FeatureFlags>("/api/feature-flags", 3000);
       failed.value = false;
     } catch (error) {
       console.warn("Unable to fetch the server's features:", error);

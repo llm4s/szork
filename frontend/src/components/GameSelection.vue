@@ -150,8 +150,8 @@
 
 <script lang="ts">
 import { defineComponent, ref, onMounted } from "vue";
-import axios from "axios";
 import { featureStatus, useFeatureFlags } from "@/composables/useFeatureFlags";
+import { deleteJson, getJson } from "@/services/http";
 import type {
   AdventureSummary,
   AdventuresResponse,
@@ -185,9 +185,9 @@ export default defineComponent({
       loading.value = true;
       gamesError.value = false;
       try {
-        const response = await axios.get<GamesResponse>("/api/games");
-        if (response.data.status !== "success") throw new Error(response.data.message ?? "The server refused");
-        savedGames.value = response.data.games.map((game) => ({
+        const response = await getJson<GamesResponse>("/api/games");
+        if (response.status !== "success") throw new Error(response.message ?? "The server refused");
+        savedGames.value = response.games.map((game) => ({
           ...game,
           title: game.title || "Untitled Adventure",
         }));
@@ -201,8 +201,8 @@ export default defineComponent({
 
     const loadAdventures = async () => {
       try {
-        const response = await axios.get<AdventuresResponse>("/api/adventures");
-        if (response.data.status === "success") adventures.value = response.data.adventures;
+        const response = await getJson<AdventuresResponse>("/api/adventures");
+        if (response.status === "success") adventures.value = response.adventures;
       } catch (error) {
         console.warn("Unable to fetch the adventure library:", error);
       }
@@ -265,10 +265,10 @@ export default defineComponent({
       deleteDialog.value = false;
 
       try {
-        const response = await axios.delete<DeleteGameResponse>(`/api/game/${encodeURIComponent(game.gameId)}`);
+        const response = await deleteJson<DeleteGameResponse>(`/api/game/${encodeURIComponent(game.gameId)}`);
         // Pending: a turn is still running, and the server deletes the game when it ends
-        if (response.data.status !== "success" && response.data.status !== "pending") {
-          throw new Error(response.data.error);
+        if (response.status !== "success" && response.status !== "pending") {
+          throw new Error(response.error);
         }
       } catch (error) {
         console.error("Error deleting game:", error);

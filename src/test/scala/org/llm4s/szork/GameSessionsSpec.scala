@@ -382,6 +382,111 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     c.close()
   }
 
+  /** Runs `test` with a save directory that cannot be written (a file is in its place), until it calls the function it
+    * is given.
+    */
+  private def withBlockedSaves(test: (Path, () => Unit) => Unit): Unit = {
+    val blocked = Files.createFile(saveRoot.resolve("blocked-saves"))
+    StepPersistence.useSaveDirectory(blocked)
+    try test(blocked, () => Files.deleteIfExists(blocked): Unit)
+    finally {
+      StepPersistence.useSaveDirectory(saveRoot)
+      deleteRecursively(blocked)
+    }
+  }
+
+  private val notSaved = "The game could not be saved; the server log has the details."
+
+  test("the player is told when a new game cannot be saved, and it is saved on a later turn once it can be") {
+    withBlockedSaves { (_, unblock) =>
+      val c = connect()
+      c.sendJson("type" -> "newGame", "theme" -> "caves", "music" -> false)
+      val gameId = c.await("gameStarted")("data")("gameId").str
+      c.await("saveFailed")("data")("reason").str shouldBe notSaved
+
+      // Still failing: the player is not told again
+      c.sendJson("type" -> "streamCommand", "command" -> "look")
+      c.await("streamComplete")
+      c.sendJson("type" -> "streamCommand", "command" -> "look")
+      c.await("streamComplete")
+      Thread.sleep(300)
+      c.received.asScala.map(_("type").str) should not contain "saveFailed"
+      // but a connection that loads the game is
+      val other = connect()
+      loadGame(other, gameId)
+      other.await("gameLoaded")
+      other.await("saveFailed")
+
+      unblock()
+      other.sendJson("type" -> "streamCommand", "command" -> "go north")
+      other.await("streamComplete")
+      eventually(StepPersistence.gameExists(gameId))
+      Await.result(server.endGame(gameId)(()), 10.seconds)
+      val metadata = StepPersistence.loadGameMetadata(gameId).toOption.get
+      (metadata.currentStep, metadata.totalSteps) shouldBe ((4, 4))
+      StepPersistence.listSteps(gameId) shouldBe List(4)
+
+      loadGame(c, gameId)
+      val loaded = c.await("gameLoaded")("data")
+      loaded("currentScene")("locationName").str shouldBe "Small Hall"
+      c.sendJson("type" -> "streamCommand", "command" -> "look")
+      c.await("streamComplete")
+      eventually(StepPersistence.loadGameMetadata(gameId).exists(_.currentStep == 5))
+      Seq(c, other).foreach(_.close())
+    }
+  }
+
+  test("the player is told when a later turn cannot be saved, and again if saving fails after it has recovered") {
+    val c = connect()
+    val (_, gameId) = startGame(c)
+    val gameDir = saveRoot.resolve(gameId)
+    val aside = saveRoot.resolve("aside")
+    def look(): Unit = {
+      c.sendJson("type" -> "streamCommand", "command" -> "look")
+      c.await("streamComplete")
+    }
+
+    Files.move(gameDir, aside)
+    look()
+    c.await("saveFailed")("data")("reason").str shouldBe notSaved
+    // Its first save succeeded, so a game that is gone (deleted) is not written again
+    Files.exists(gameDir) shouldBe false
+
+    Files.move(aside, gameDir)
+    look()
+    eventually(StepPersistence.loadGameMetadata(gameId).exists(_.currentStep == 3))
+    Files.move(gameDir, aside)
+    look()
+    c.await("saveFailed")
+    deleteRecursively(aside)
+    c.close()
+  }
+
+  test("a game whose first save failed is not saved again once it is deleted") {
+    withBlockedSaves { (saves, unblock) =>
+      turnGate = new CountDownLatch(1)
+      turnWaiting = new CountDownLatch(1)
+      val c = connect(gatedPort)
+      c.sendJson("type" -> "newGame", "theme" -> "caves")
+      val gameId = c.await("gameStarted")("data")("gameId").str
+      c.await("saveFailed")
+      unblock()
+
+      c.sendJson("type" -> "streamCommand", "command" -> "wait here")
+      turnWaiting.await(5, TimeUnit.SECONDS) shouldBe true
+      c.sendJson("type" -> "streamCommand", "command" -> "look") // queued behind it
+      Thread.sleep(100)
+      val deleted = gatedServer.endGame(gameId)(StepPersistence.deleteGame(gameId))
+      turnGate.countDown()
+
+      // The turn in progress saved the game, which was then deleted; the queued turn did not save it again
+      Await.result(deleted, 10.seconds) shouldBe Right(())
+      Thread.sleep(300)
+      Files.exists(saves.resolve(gameId)) shouldBe false
+      c.close()
+    }
+  }
+
   test("a failed request reports a generic error without the exception's details") {
     val c = connect()
     c.sendJson("type" -> "newGame", "theme" -> "explode")

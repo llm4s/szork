@@ -475,6 +475,7 @@ class TypedWebSocketServer(
       logger.info(s"[${session.id}] Joined the live session of game ${session.gameId} with $features")
       sendTo(session, gameLoaded(session))
       sendEnding(session)
+      session.saveFailure.foreach(reason => sendTo(session, SaveFailedMessage(reason)))
     }
 
   private def resume(conn: WebSocket, sessionId: String): Unit =
@@ -681,13 +682,14 @@ class TypedWebSocketServer(
   // ============= Persistence =============
 
   private def saveInitialStep(session: GameSession, text: String, outline: Option[AdventureOutline]): Unit = {
-    val metadata = GameMetadataHelper.initial(
-      gameId = session.gameId,
-      adventureTitle = outline.map(_.title).getOrElse("Untitled Adventure"),
-      theme = session.theme.map(_.name).getOrElse("default"),
-      artStyle = session.artStyle.map(_.id).getOrElse("default"),
-      createdAt = System.currentTimeMillis()
-    )
+    session.unsavedGame = Some(
+      GameMetadataHelper.initial(
+        gameId = session.gameId,
+        adventureTitle = outline.map(_.title).getOrElse("Untitled Adventure"),
+        theme = session.theme.map(_.name).getOrElse("default"),
+        artStyle = session.artStyle.map(_.id).getOrElse("default"),
+        createdAt = System.currentTimeMillis()
+      ))
     val stepData = StepData.initialStep(
       gameId = session.gameId,
       gameState = session.engine.getGameState(session.gameId, session.theme, session.artStyle),
@@ -696,17 +698,30 @@ class TypedWebSocketServer(
       outline = outline,
       executionTimeMs = 0L
     )
-    StepPersistence
-      .saveNewGame(stepData, metadata)
-      .left
-      .foreach(error => logger.error(s"[${session.id}] Initial save failed: ${error.message}"))
+    saveStep(session, stepData, durationMs = 0L)
   }
 
-  private def saveStep(session: GameSession, stepData: StepData, durationMs: Long): Unit =
-    StepPersistence.saveNextStep(stepData, durationMs) match {
-      case Right(_) => logger.debug(s"[${session.id}] Saved step ${stepData.metadata.stepNumber}")
-      case Left(error) => logger.warn(s"[${session.id}] Auto-save failed: ${error.message}")
+  /** Saves a step, as a new game if none of the game's steps has been saved yet; tells the player when saving starts to
+    * fail, not again for every turn it goes on failing.
+    */
+  private def saveStep(session: GameSession, stepData: StepData, durationMs: Long): Unit = {
+    val step = stepData.metadata.stepNumber
+    val saved = session.unsavedGame match {
+      case Some(metadata) =>
+        StepPersistence.saveNewGame(stepData, GameMetadataHelper.afterStep(metadata, step, durationMs))
+      case None => StepPersistence.saveNextStep(stepData, durationMs)
     }
+    saved match {
+      case Right(_) =>
+        logger.debug(s"[${session.id}] Saved step $step")
+        session.unsavedGame = None
+        session.saveFailure = None
+      case Left(error) =>
+        logger.error(s"[${session.id}] Saving step $step failed: ${error.message}")
+        if (session.saveFailure.isEmpty) sendTo(session, SaveFailedMessage(error.userMessage))
+        session.saveFailure = Some(error.userMessage)
+    }
+  }
 
   private def convertScene(scene: GameScene): SceneData =
     SceneData(

@@ -3,6 +3,7 @@ package org.llm4s.szork.api
 import scala.collection.concurrent.TrieMap
 import scala.concurrent.ExecutionContext
 import org.llm4s.szork.game.GameEngine
+import org.llm4s.szork.persistence.GameMetadata
 
 /** The optional features a session uses: what the player asked for, limited to what the server can provide. */
 final case class SessionFeatures(
@@ -63,6 +64,14 @@ final class GameSession(
     */
   def end(): Unit = hasEnded = true
   def ended: Boolean = hasEnded
+
+  /** A new game's metadata until its first save succeeds: only then may a save create the game's files, as a game whose
+    * files have gone since was deleted. Changed only by the session's own tasks.
+    */
+  @volatile var unsavedGame: Option[GameMetadata] = None
+
+  /** Why the last save failed, as the player was told, if it did. Changed only by the session's own tasks. */
+  @volatile var saveFailure: Option[String] = None
 
   // Turns running or waiting on `executor`
   private val pendingTurns = new java.util.concurrent.atomic.AtomicInteger(0)

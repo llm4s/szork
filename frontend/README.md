@@ -76,8 +76,8 @@ must be added to the server's `SZORK_ALLOWED_ORIGINS`. Every message is `{type, 
   `mimeType`), `resumeSession` and `ping`.
 - The server answers with `gameStarted` / `gameLoaded` (with the title and the features granted), `textChunk` as the
   narration is written, then `streamComplete`; `transcription` for a voice command; `imageReady`, `musicReady` or
-  `mediaFailed` when media is done; `gameEnded` when the main quest is won or lost; `sessionResumed`,
-  `sessionTakenOver` and `gameDeleted`; and `error`.
+  `mediaFailed` when media is done; `gameEnded` when the main quest is won or lost; `saveFailed` when
+  the game could not be saved; `sessionResumed`, `sessionTakenOver` and `gameDeleted`; and `error`.
 
 ## Reconnecting
 

@@ -36,7 +36,7 @@ Where to look for what:
 |---|---|
 | The Dungeon Master agent, threads, streaming, restore | `GameEngineAgentSpec`, `GameStateCorrectnessSpec`, `StreamingParsersSpec` |
 | Its answer: schema, rules, decoding | `DungeonMasterOutputSpec`, `GameEngineValidationSpec` |
-| Middleware | `WorldStateMiddlewareSpec`, `ExitGuardSpec`, `RepeatedToolCallsSpec`, `GameEngineContextWindowSpec`, `PlayerInputGuardrailSpec` |
+| Middleware | `WorldStateMiddlewareSpec`, `ExitGuardSpec`, `TakeGuardSpec`, `RepeatedToolCallsSpec`, `GameEngineContextWindowSpec`, `PlayerInputGuardrailSpec` |
 | Subagents | `DmSubagentsSpec` |
 | Step limit, tracing, output correction, speech settings | `Llm4sFeaturesSpec` |
 | World state, inventory, the outline's map | `WorldStateSpec`, `PlayerInventorySpec`, `OutlineMapSpec` |

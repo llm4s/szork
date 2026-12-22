@@ -222,6 +222,8 @@ class WorldStateSpec extends AnyFunSuite with Matchers {
   test("an action that changes what is here updates the scene the player is shown") {
     val takes: PartialFunction[Conversation, Reply] = {
       case ScriptedDm.Command("take lantern") =>
+        Reply.toolCall("add_inventory_item", """{"item": "lantern"}""")
+      case c if c.messages.last.isInstanceOf[ToolMessage] =>
         Reply.text(
           ujson.write(
             ujson.read(DmAnswers.simple("Taken.", "cavern_entrance", "take")).obj ++ Map[String, ujson.Value](

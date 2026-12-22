@@ -185,7 +185,6 @@ class TypedWebSocketServer(
             send(conn, ErrorMessage("Failed to load game", Some(s"Invalid game id: ${request.gameId.take(40)}")))
           case request: LoadGameRequest => runForConnection(conn)(loadGame(conn, request))
           case ResumeSessionRequest(sessionId) => resume(conn, sessionId)
-          case CommandRequest(command) => withSession(conn)(s => runTurn(conn, s)(playCommand(s, command)))
           case request: StreamCommandRequest => withSession(conn)(s => runTurn(conn, s)(playStreamCommand(s, request)))
           case request: AudioCommandRequest => withSession(conn)(s => runTurn(conn, s)(playAudioCommand(s, request)))
           case PingMessage(_) => ()
@@ -495,32 +494,6 @@ class TypedWebSocketServer(
 
   // ============= Turns =============
 
-  private def playCommand(session: GameSession, command: String, imageWanted: Boolean = true): Unit = {
-    val start = System.currentTimeMillis()
-    val endedBefore = session.engine.ending
-    session.engine.processCommand(command, generateAudio = session.features.tts) match {
-      case Right(response) =>
-        val turn = turnMedia(session, imageWanted)
-        sendTo(
-          session,
-          CommandResponseMessage(
-            text = response.text,
-            messageIndex = turn.messageIndex,
-            command = command,
-            scene = response.scene.map(convertScene),
-            audio = response.audioBase64,
-            hasImage = turn.hasImage,
-            hasMusic = turn.hasMusic
-          )
-        )
-        sendEndingReached(session, endedBefore, turn.messageIndex)
-        afterTurn(session, turn, command, response, System.currentTimeMillis() - start)
-      case Left(error) =>
-        logger.warn(s"[${session.id}] Command failed: ${error.message}")
-        sendTo(session, ErrorMessage("Command failed", Some(error.userMessage)))
-    }
-  }
-
   private def playStreamCommand(session: GameSession, request: StreamCommandRequest): Unit = {
     val start = System.currentTimeMillis()
     var chunkCount = 0
@@ -552,8 +525,8 @@ class TypedWebSocketServer(
         sendEndingReached(session, endedBefore, turn.messageIndex)
         afterTurn(session, turn, request.command, response, duration)
       case Left(error) =>
-        logger.warn(s"[${session.id}] Streaming command failed: ${error.message}")
-        sendTo(session, ErrorMessage("Streaming failed", Some(error.userMessage)))
+        logger.warn(s"[${session.id}] Command failed: ${error.message}")
+        sendTo(session, ErrorMessage("Command failed", Some(error.userMessage)))
     }
   }
 
@@ -569,12 +542,13 @@ class TypedWebSocketServer(
               logger.warn(s"[${session.id}] Transcription failed: ${error.message}")
               error.userMessage
             }) match {
-          case Right(transcription) if transcription.length > SzorkConfig.MaxCommandChars =>
-            sendTo(session, TranscriptionMessage(transcription))
-            sendTo(session, TypedWebSocketServer.overLimit(CommandRequest(transcription)).get)
           case Right(transcription) =>
             sendTo(session, TranscriptionMessage(transcription))
-            playCommand(session, transcription, imageWanted = request.imageGeneration.getOrElse(true))
+            val command = StreamCommandRequest(transcription, request.imageGeneration)
+            TypedWebSocketServer.overLimit(command) match {
+              case Some(refusal) => sendTo(session, refusal)
+              case None => playStreamCommand(session, command)
+            }
           case Left(error) =>
             sendTo(session, ErrorMessage("Failed to transcribe audio", Some(error)))
         }
@@ -743,16 +717,12 @@ object TypedWebSocketServer {
   val OutlineTooLarge: String =
     s"The adventure outline is too large: at most ${SzorkConfig.MaxOutlineChars / 1024} KB of JSON."
 
-  private def tooLongCommand: ErrorMessage =
-    ErrorMessage("Command too long", Some(s"A command can be at most ${SzorkConfig.MaxCommandChars} characters."))
-
   /** The refusal of a message that is larger than [[SzorkConfig]]'s limits allow, if it is. */
   private[szork] def overLimit(message: ClientMessage): Option[ErrorMessage] = {
     import SzorkConfig._
-    def tooLong(command: String) = Option.when(command.length > MaxCommandChars)(tooLongCommand)
     message match {
-      case CommandRequest(command) => tooLong(command)
-      case request: StreamCommandRequest => tooLong(request.command)
+      case request: StreamCommandRequest if request.command.length > MaxCommandChars =>
+        Some(ErrorMessage("Command too long", Some(s"A command can be at most $MaxCommandChars characters.")))
       // Base64 takes four characters for each three bytes
       case request: AudioCommandRequest if request.audio.length.toLong / 4 * 3 > MaxAudioBytes =>
         Some(
@@ -805,7 +775,6 @@ object TypedWebSocketServer {
     case m: NewGameRequest => s"newGame theme=${m.theme.getOrElse("default")} outline=${m.adventureOutline.isDefined}"
     case m: LoadGameRequest => s"loadGame ${m.gameId}"
     case m: ResumeSessionRequest => s"resumeSession ${m.sessionId}"
-    case m: CommandRequest => s"command '${m.command.take(50)}'"
     case m: StreamCommandRequest => s"streamCommand '${m.command.take(50)}'"
     case m: AudioCommandRequest => s"audioCommand ${m.audio.length} chars"
     case m: GameStartedMessage => s"gameStarted ${m.gameId} hasImage=${m.hasImage} hasMusic=${m.hasMusic}"

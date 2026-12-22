@@ -326,10 +326,11 @@ describe("useWebSocketGame", () => {
 
     latest().receive("transcription", { text: "look" });
     expect(game.awaitingResponse.value).toBe(true);
-    latest().receive("commandResponse", {
+    latest().receive("streamComplete", {
       text: "A new room.",
       messageIndex: 4,
-      command: "look",
+      totalChunks: 1,
+      duration: 10,
       hasImage: false,
       hasMusic: false,
     });
@@ -338,6 +339,115 @@ describe("useWebSocketGame", () => {
     const response = game.messages.value[game.messages.value.length - 1];
     expect(response.text).toBe("A new room.");
     expect(response.imageLoading).toBe(false);
+  });
+
+  it("streams the answer to a voice command into one message, after what was heard", async () => {
+    const game = await startedGame();
+    await game.sendAudioCommand("YXVkaW8=");
+    latest().receive("transcription", { text: "go north" });
+    latest().receive("textChunk", { text: "You go ", chunkNumber: 1 });
+    latest().receive("textChunk", { text: "nor", chunkNumber: 2 });
+    expect(game.messages.value.map((m) => m.text)).toEqual(["You are in a cave.", "go north", "You go nor"]);
+    expect(game.messages.value.at(-1)?.isStreaming).toBe(true);
+    expect(game.isStreaming.value).toBe(true);
+
+    latest().receive("streamComplete", {
+      text: "You go north.",
+      messageIndex: 4,
+      totalChunks: 2,
+      duration: 10,
+      hasImage: true,
+      hasMusic: false,
+    });
+    expect(game.messages.value.map((m) => m.text)).toEqual(["You are in a cave.", "go north", "You go north."]);
+    expect(game.messages.value.at(-1)).toMatchObject({ isStreaming: false, messageIndex: 4, imageLoading: true });
+    expect(game.isStreaming.value).toBe(false);
+    expect(game.awaitingResponse.value).toBe(false);
+  });
+
+  it("leaves no empty message behind a voice command that fails before its answer starts", async () => {
+    const game = await startedGame();
+    // The recording could not be transcribed (or too many commands are waiting): nothing was heard
+    await game.sendAudioCommand("YXVkaW8=");
+    latest().receive("error", { error: "Failed to transcribe audio" });
+    // What was heard is too long, or its turn failed
+    await game.sendAudioCommand("YXVkaW8=");
+    latest().receive("transcription", { text: "go north" });
+    latest().receive("error", { error: "Command failed" });
+
+    expect(game.awaitingResponse.value).toBe(false);
+    expect(game.isStreaming.value).toBe(false);
+    expect(game.messages.value.map((m) => m.text)).toEqual([
+      "You are in a cave.",
+      "Error: Failed to transcribe audio",
+      "go north",
+      "Error: Command failed",
+    ]);
+  });
+
+  it("goes on streaming a voice command's answer after a reconnection that lost its transcription", async () => {
+    const game = await startedGame();
+    await game.sendAudioCommand("YXVkaW8=");
+    latest().drop();
+    await reconnect();
+    latest().receive("sessionResumed", {
+      sessionId: "sess-1",
+      gameId: "game-1",
+      messageIndex: 2,
+      turnInProgress: true,
+    });
+    latest().receive("textChunk", { text: "You go ", chunkNumber: 1 });
+    expect(game.messages.value.at(-1)).toMatchObject({ text: "You go ", isStreaming: true });
+  });
+
+  it("shows a voice command's late answer whole once the wait for it has ended", async () => {
+    const game = await startedGame();
+    await game.sendAudioCommand("YXVkaW8=");
+    await vi.advanceTimersByTimeAsync(TURN_TIMEOUT_MS);
+    const failed = game.messages.value.length;
+    latest().receive("transcription", { text: "go north" });
+    latest().receive("textChunk", { text: "You go ", chunkNumber: 1 });
+    expect(game.awaitingResponse.value).toBe(false);
+    expect(game.messages.value).toHaveLength(failed + 1);
+
+    latest().receive("streamComplete", {
+      text: "You go north.",
+      messageIndex: 4,
+      totalChunks: 1,
+      duration: 10,
+      hasImage: false,
+      hasMusic: false,
+    });
+    expect(game.messages.value.slice(failed).map((m) => m.text)).toEqual(["go north", "You go north."]);
+  });
+
+  it("sends a recording again, to be transcribed afresh, when its session has expired", async () => {
+    const game = await startedGame();
+    await game.sendAudioCommand("YXVkaW8=", true, "audio/mp4");
+    latest().receive("transcription", { text: "go north" });
+    latest().receive("textChunk", { text: "You go ", chunkNumber: 1 });
+    latest().drop();
+    await reconnect();
+    latest().receive("error", { error: "Session expired", details: SESSION_EXPIRED });
+    await vi.advanceTimersByTimeAsync(0); // the reload is sent asynchronously
+    latest().receive("gameLoaded", {
+      ...flags,
+      sessionId: "sess-2",
+      gameId: "game-1",
+      messageIndex: 2,
+      conversation: [{ role: "assistant", content: "You are in a cave." }],
+    });
+    await vi.advanceTimersByTimeAsync(0); // the recording is sent again asynchronously
+    expect(latest().sentMessages().at(-1)).toEqual({
+      type: "audioCommand",
+      audio: "YXVkaW8=",
+      imageGeneration: true,
+      mimeType: "audio/mp4",
+    });
+
+    latest().receive("transcription", { text: "go north" });
+    latest().receive("textChunk", { text: "You go ", chunkNumber: 1 });
+    expect(game.messages.value.map((m) => m.text)).toEqual(["You are in a cave.", "go north", "You go "]);
   });
 
   it("asks for no image with a voice command when the session has images off", async () => {
@@ -380,17 +490,19 @@ describe("useWebSocketGame", () => {
 
   it("attaches media to the response with the same message index", async () => {
     const game = await startedGame();
-    latest().receive("commandResponse", {
+    latest().receive("streamComplete", {
       text: "Room A",
       messageIndex: 4,
-      command: "a",
+      totalChunks: 1,
+      duration: 10,
       hasImage: true,
       hasMusic: false,
     });
-    latest().receive("commandResponse", {
+    latest().receive("streamComplete", {
       text: "Room B",
       messageIndex: 6,
-      command: "b",
+      totalChunks: 1,
+      duration: 10,
       hasImage: true,
       hasMusic: false,
     });
@@ -413,10 +525,11 @@ describe("useWebSocketGame", () => {
     game.setPlayBackgroundMusicCallback(music);
     game.setPlayAudioNarrationCallback(narration);
 
-    latest().receive("commandResponse", {
+    latest().receive("streamComplete", {
       text: "Hello",
       messageIndex: 4,
-      command: "hi",
+      totalChunks: 1,
+      duration: 10,
       audio: "c3BlZWNo",
       hasImage: false,
       hasMusic: true,
@@ -432,10 +545,11 @@ describe("useWebSocketGame", () => {
     const music = vi.fn();
     game.setPlayBackgroundMusicCallback(music);
 
-    latest().receive("commandResponse", {
+    latest().receive("streamComplete", {
       text: "A hall",
       messageIndex: 4,
-      command: "go north",
+      totalChunks: 1,
+      duration: 10,
       hasImage: true,
       hasMusic: true,
     });
@@ -779,10 +893,11 @@ describe("useWebSocketGame", () => {
 
   it("stops showing pictures as on their way after a reconnection", async () => {
     const game = await startedGame();
-    latest().receive("commandResponse", {
+    latest().receive("streamComplete", {
       text: "A hall",
       messageIndex: 4,
-      command: "n",
+      totalChunks: 1,
+      duration: 10,
       hasImage: true,
       hasMusic: false,
     });

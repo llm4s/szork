@@ -175,6 +175,14 @@ export function useWebSocketGame() {
     armTurnTimer();
   };
 
+  /** Adds the message the answer streams into. */
+  const startStreaming = (): GameMessage => {
+    currentStreamingMessage.value = { text: "", isUser: false, timestamp: new Date(), isStreaming: true };
+    messages.value.push(currentStreamingMessage.value);
+    isStreaming.value = true;
+    return currentStreamingMessage.value;
+  };
+
   /** Ends the in-progress response (streamed or not), dropping a streamed one if nothing arrived. */
   const endStreaming = () => {
     awaitingResponse.value = false;
@@ -226,7 +234,7 @@ export function useWebSocketGame() {
         // A session another tab took over is forgotten, so it is not taken back here.
         if (state === "open" && sessionId.value) {
           log(`Connected; resuming session ${sessionId.value}`);
-          turnFollowsResume = awaitingResponse.value && created.hasQueued("streamCommand", "command", "audioCommand");
+          turnFollowsResume = awaitingResponse.value && created.hasQueued("streamCommand", "audioCommand");
           resuming = true;
           created.resumeSession(sessionId.value);
         }
@@ -363,18 +371,13 @@ export function useWebSocketGame() {
       sessionTakenOver.value = true;
     });
 
-    onGame("commandResponse", ({ data }) => {
-      endStreaming();
-      lastMessageIndex = data.messageIndex;
-      messages.value.push(responseMessage(data.text, data.messageIndex, data.hasImage, data.scene));
-      if (data.audio) playAudioNarration(data.audio);
-      scroll();
-    });
-
     onGame("textChunk", ({ data }) => {
-      if (!currentStreamingMessage.value) return;
+      // The rest of an answer the player stopped waiting for: streamComplete shows it whole
+      if (!awaitingResponse.value) return;
       armTurnTimer();
-      currentStreamingMessage.value.text += data.text;
+      // A spoken command's answer goes after its transcription, so its message is made when the answer starts
+      const streaming = currentStreamingMessage.value ?? startStreaming();
+      streaming.text += data.text;
       scroll();
     });
 
@@ -388,7 +391,7 @@ export function useWebSocketGame() {
         streaming.hasImage = data.hasImage;
         streaming.imageLoading = data.hasImage;
       } else {
-        // The answer to a turn the player stopped waiting for: show it after all
+        // An answer that did not stream, or to a turn the player stopped waiting for
         messages.value.push(responseMessage(data.text, data.messageIndex, data.hasImage, data.scene));
       }
       endStreaming();
@@ -508,15 +511,13 @@ export function useWebSocketGame() {
 
     offeredCommand.value = null;
     startTurn(() => sendCommand(command, imageGeneration), command);
-    currentStreamingMessage.value = { text: "", isUser: false, timestamp: new Date(), isStreaming: true };
-    messages.value.push(currentStreamingMessage.value);
-    isStreaming.value = true;
+    startStreaming();
     wsClient?.sendStreamCommand(command, imageGeneration && imageEnabled.value);
   };
 
   /**
-   * Send a recorded voice command, recorded as `mimeType` (the recorder's format); the transcription and
-   * response arrive as messages.
+   * Send a recorded voice command, recorded as `mimeType` (the recorder's format); the transcription
+   * arrives as a message, then the response streams in.
    */
   const sendAudioCommand = async (audioBase64: string, imageGeneration = true, mimeType?: string) => {
     if (sessionTakenOver.value) return;

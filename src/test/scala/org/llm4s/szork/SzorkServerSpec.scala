@@ -383,7 +383,7 @@ class SzorkServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
     StepPersistence.gameExists(gameId) shouldBe false
     getJson("/api/games")("games").arr.map(_("gameId").str) should not contain gameId
 
-    c.sendJson("type" -> "command", "command" -> "look")
+    c.sendJson("type" -> "streamCommand", "command" -> "look")
     c.await("error")("data")("error").str shouldBe "No active session"
     c.close()
   }

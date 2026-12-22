@@ -12,7 +12,6 @@ object ClientMessage {
     NewGameRequest.rw,
     LoadGameRequest.rw,
     ResumeSessionRequest.rw,
-    CommandRequest.rw,
     StreamCommandRequest.rw,
     AudioCommandRequest.rw,
     PingMessage.rw
@@ -33,7 +32,6 @@ object ServerMessage {
     SessionTakenOverMessage.rw,
     GameDeletedMessage.rw,
     GameEndedMessage.rw,
-    CommandResponseMessage.rw,
     TextChunkMessage.rw,
     StreamCompleteMessage.rw,
     TranscriptionMessage.rw,
@@ -86,13 +84,6 @@ case class ResumeSessionRequest(
 ) extends ClientMessage
 object ResumeSessionRequest {
   implicit val rw: ReadWriter[ResumeSessionRequest] = macroRW
-}
-
-case class CommandRequest(
-  command: String
-) extends ClientMessage
-object CommandRequest {
-  implicit val rw: ReadWriter[CommandRequest] = macroRW
 }
 
 case class StreamCommandRequest(
@@ -232,19 +223,6 @@ object GameEndedMessage {
 
   /** `outcome` when the main quest was failed. */
   val Failed: String = "failed"
-}
-
-case class CommandResponseMessage(
-  text: String,
-  messageIndex: Int,
-  command: String,
-  scene: Option[SceneData] = None,
-  audio: Option[String] = None,
-  hasImage: Boolean,
-  hasMusic: Boolean
-) extends ServerMessage
-object CommandResponseMessage {
-  implicit val rw: ReadWriter[CommandResponseMessage] = macroRW
 }
 
 case class TextChunkMessage(
@@ -399,7 +377,6 @@ object ProtocolCodec {
     "NewGameRequest",
     "LoadGameRequest",
     "ResumeSessionRequest",
-    "CommandRequest",
     "StreamCommandRequest",
     "AudioCommandRequest",
     "PingMessage"

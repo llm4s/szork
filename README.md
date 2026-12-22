@@ -16,7 +16,7 @@ You need:
 
 - Java 21 or later
 - sbt 1.12 or later (it fetches Scala 3)
-- Node.js 22.13 or later (`.nvmrc` names 22)
+- Node.js 22.22.2 or later (`.nvmrc` names 22)
 - curl, for `./dev.sh`
 - an API key for Anthropic or OpenAI (see [What each key gives you](#what-each-key-gives-you))
 

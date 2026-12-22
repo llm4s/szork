@@ -71,7 +71,7 @@
               :disabled="!serverUnavailable"
               location="top"
             >
-              <template v-slot:activator="{ props: tooltip }">
+              <template #activator="{ props: tooltip }">
                 <v-btn
                   v-bind="tooltip"
                   size="large"

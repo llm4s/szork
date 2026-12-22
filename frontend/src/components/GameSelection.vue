@@ -141,7 +141,7 @@
 
     <v-snackbar v-model="errorSnackbar" color="error" :timeout="6000" location="top">
       {{ errorMessage }}
-      <template v-slot:actions>
+      <template #actions>
         <v-btn variant="text" @click="errorSnackbar = false">Close</v-btn>
       </template>
     </v-snackbar>
@@ -163,7 +163,7 @@ import type {
 export default defineComponent({
   name: "GameSelection",
   emits: ["start-new-game", "load-game", "play-adventure"],
-  setup(props, { emit }) {
+  setup(_props, { emit }) {
     const savedGames = ref<SavedGameSummary[]>([]);
     // The adventure library: adventures kept to be played again
     const adventures = ref<AdventureSummary[]>([]);
@@ -278,9 +278,9 @@ export default defineComponent({
     };
 
     onMounted(() => {
-      loadSavedGames();
-      loadAdventures();
-      loadFeatureFlags();
+      void loadSavedGames();
+      void loadAdventures();
+      void loadFeatureFlags();
     });
 
     return {

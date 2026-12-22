@@ -11,7 +11,7 @@
     {{
       state === "reconnecting" ? "Lost the connection to the server. Reconnecting..." : "Not connected to the server."
     }}
-    <template v-if="state === 'closed'" v-slot:append>
+    <template v-if="state === 'closed'" #append>
       <v-btn variant="text" size="small" class="retry-connection" @click="emit('retry')">Retry</v-btn>
     </template>
   </v-alert>

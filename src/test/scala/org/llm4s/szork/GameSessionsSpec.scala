@@ -223,6 +223,31 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     Seq(first, second).foreach(_.close())
   }
 
+  private def savedPlayTime(gameId: String): Long =
+    StepPersistence.loadLatestStep(gameId).toOption.get.gameState.totalPlayTime
+
+  test("a game is listed with the play time its state has, which carries on when it is loaded") {
+    val c = connect()
+    val (_, gameId) = startGame(c)
+    def playTimeAfterTurn(step: Int): Long = {
+      Thread.sleep(200) // the player reads
+      c.sendJson("type" -> "streamCommand", "command" -> "look")
+      c.await("streamComplete")
+      eventually(StepPersistence.loadGameMetadata(gameId).exists(_.currentStep == step))
+      val listed = StepPersistence.loadGameMetadata(gameId).toOption.get.totalPlayTime
+      listed shouldBe savedPlayTime(gameId)
+      listed
+    }
+
+    val first = playTimeAfterTurn(2)
+    first should be >= 200L
+    Await.result(server.endGame(gameId)(()), 10.seconds)
+    loadGame(c, gameId)
+    c.await("gameLoaded")
+    playTimeAfterTurn(3) should be >= first + 200
+    c.close()
+  }
+
   test("a loaded game reports the session's message index, as a resume does") {
     val c = connect()
     val (_, gameId) = startGame(c)
@@ -425,6 +450,7 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
       val metadata = StepPersistence.loadGameMetadata(gameId).toOption.get
       (metadata.currentStep, metadata.totalSteps) shouldBe ((4, 4))
       StepPersistence.listSteps(gameId) shouldBe List(4)
+      metadata.totalPlayTime shouldBe savedPlayTime(gameId)
 
       loadGame(c, gameId)
       val loaded = c.await("gameLoaded")("data")

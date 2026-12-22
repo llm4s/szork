@@ -641,7 +641,7 @@ class TypedWebSocketServer(
         response = Some(response),
         executionTimeMs = durationMs
       )
-      saveStep(session, stepData, durationMs)
+      saveStep(session, stepData)
     }
   }
 
@@ -698,18 +698,18 @@ class TypedWebSocketServer(
       outline = outline,
       executionTimeMs = 0L
     )
-    saveStep(session, stepData, durationMs = 0L)
+    saveStep(session, stepData)
   }
 
   /** Saves a step, as a new game if none of the game's steps has been saved yet; tells the player when saving starts to
     * fail, not again for every turn it goes on failing.
     */
-  private def saveStep(session: GameSession, stepData: StepData, durationMs: Long): Unit = {
+  private def saveStep(session: GameSession, stepData: StepData): Unit = {
     val step = stepData.metadata.stepNumber
     val saved = session.unsavedGame match {
       case Some(metadata) =>
-        StepPersistence.saveNewGame(stepData, GameMetadataHelper.afterStep(metadata, step, durationMs))
-      case None => StepPersistence.saveNextStep(stepData, durationMs)
+        StepPersistence.saveNewGame(stepData, GameMetadataHelper.afterStep(metadata, stepData))
+      case None => StepPersistence.saveNextStep(stepData)
     }
     saved match {
       case Right(_) =>

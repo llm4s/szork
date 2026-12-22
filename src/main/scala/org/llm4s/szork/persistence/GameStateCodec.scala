@@ -19,7 +19,6 @@ object GameStateCodec {
             "locationName" -> scene.locationName,
             "narrationText" -> scene.narrationText,
             "imageDescription" -> scene.imageDescription,
-            "musicDescription" -> scene.musicDescription,
             "musicMood" -> scene.musicMood,
             "exits" -> scene.exits.map { e =>
               val o = Obj("direction" -> e.direction, "locationId" -> e.locationId)
@@ -69,7 +68,6 @@ object GameStateCodec {
               locationName = s("locationName").str,
               narrationText = s("narrationText").str,
               imageDescription = s("imageDescription").str,
-              musicDescription = s("musicDescription").str,
               musicMood = s("musicMood").str,
               exits = s("exits").arr
                 .map(e =>

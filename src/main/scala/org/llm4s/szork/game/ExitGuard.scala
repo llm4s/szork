@@ -95,7 +95,6 @@ object ExitGuard {
         locationName = None,
         imageDescription = None,
         imageUpdate = None,
-        musicDescription = None,
         musicMood = None,
         exits = None,
         items = None,

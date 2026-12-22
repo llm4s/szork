@@ -29,7 +29,6 @@ case class GameScene(
   locationName: String, // Human-readable location name
   narrationText: String, // The text to display/narrate to the player
   imageDescription: String, // Detailed description for image generation
-  musicDescription: String, // Detailed description for music generation
   musicMood: String, // One of DungeonMasterOutput.MusicMoods
   exits: List[Exit], // Available exits from this location
   items: List[String] = Nil, // Items present in this location

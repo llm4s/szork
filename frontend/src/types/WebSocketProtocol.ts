@@ -40,11 +40,6 @@ export interface ResumeSessionRequest {
   sessionId: string;
 }
 
-export interface CommandRequest {
-  type: "command";
-  command: string;
-}
-
 export interface StreamCommandRequest {
   type: "streamCommand";
   command: string;
@@ -65,13 +60,7 @@ export interface PingMessage {
 }
 
 export type ClientMessage =
-  | NewGameRequest
-  | LoadGameRequest
-  | ResumeSessionRequest
-  | CommandRequest
-  | StreamCommandRequest
-  | AudioCommandRequest
-  | PingMessage;
+  NewGameRequest | LoadGameRequest | ResumeSessionRequest | StreamCommandRequest | AudioCommandRequest | PingMessage;
 
 // ============= Server Messages (received from server) =============
 
@@ -166,19 +155,6 @@ export interface SessionTakenOverMessage {
   data: {
     sessionId: string;
     gameId: string;
-  };
-}
-
-export interface CommandResponseMessage {
-  type: "commandResponse";
-  data: {
-    text: string;
-    messageIndex: number;
-    command: string;
-    scene?: SceneData;
-    audio?: string;
-    hasImage: boolean;
-    hasMusic: boolean;
   };
 }
 
@@ -281,7 +257,6 @@ export type ServerMessage =
   | SessionTakenOverMessage
   | GameDeletedMessage
   | GameEndedMessage
-  | CommandResponseMessage
   | TextChunkMessage
   | StreamCompleteMessage
   | TranscriptionMessage

@@ -109,12 +109,14 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
         library = Some(library)
       ))
 
-  // Every recording says "go north", which moves the player to a new scene; the file names it was given are kept
+  // `recording` says "go north", which moves the player to a new scene, and any other recording says its own bytes; the
+  // file names it was given are kept
   private val transcribedFiles = new java.util.concurrent.ConcurrentLinkedQueue[String]()
   private val sttClient: STTClient = new STTClient {
     override def transcribeBytes(audioBytes: Array[Byte], filename: String): SzorkResult[String] = {
       transcribedFiles.add(filename)
-      Right("go north")
+      val heard = new String(audioBytes)
+      Right(if (heard == "audio") "go north" else heard)
     }
   }
 
@@ -222,11 +224,11 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     startGame(c)
     c.await("imageReady")
 
-    c.sendJson("type" -> "command", "command" -> "examine wall")
-    c.await("commandResponse")("data")("hasImage").bool shouldBe false
+    c.sendJson("type" -> "streamCommand", "command" -> "examine wall")
+    c.await("streamComplete")("data")("hasImage").bool shouldBe false
 
-    c.sendJson("type" -> "command", "command" -> "light the brazier")
-    val changed = c.await("commandResponse")("data")
+    c.sendJson("type" -> "streamCommand", "command" -> "light the brazier")
+    val changed = c.await("streamComplete")("data")
     changed("hasImage").bool shouldBe true
     val picture = c.await("imageReady")("data")
     picture("messageIndex").num shouldBe changed("messageIndex").num
@@ -260,8 +262,8 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     // The server's image client keeps what it draws in the game's media cache; the test's fake one does not
     val style = AdventureLibrary.styleOf(sessions.getSession(started("sessionId").str).get.artStyle.map(_.id))
     MediaCache.cacheImage(gameId, "cavern_entrance", "the entrance", style, "QUJD")
-    c.sendJson("type" -> "command", "command" -> "examine wall")
-    c.await("commandResponse")
+    c.sendJson("type" -> "streamCommand", "command" -> "examine wall")
+    c.await("streamComplete")
     val again = connect()
     again.sendJson("type" -> "loadGame", "gameId" -> gameId, "image" -> true)
     val lines = again.await("gameLoaded")("data")("conversation").arr
@@ -296,7 +298,9 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     c.close()
   }
 
-  private val recording = java.util.Base64.getEncoder.encodeToString("audio".getBytes)
+  /** A recording the test's transcriber hears as `text`. */
+  private def spoken(text: String): String = java.util.Base64.getEncoder.encodeToString(text.getBytes)
+  private val recording = spoken("audio")
 
   test("a recording is uploaded for transcription as the format the browser recorded") {
     TypedWebSocketServer.recordingFileName(Some("audio/mp4")) shouldBe "recording.mp4"
@@ -314,9 +318,22 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     c.sendJson("type" -> "audioCommand", "audio" -> recording, "mimeType" -> "audio/mp4")
     c.await("transcription")
     c.sendJson("type" -> "audioCommand", "audio" -> recording)
-    c.await("commandResponse")
+    c.await("streamComplete")
     c.await("transcription")
     transcribedFiles.toArray.toList shouldBe List("recording.mp4", "recording.webm")
+    c.close()
+  }
+
+  test("a voice command's answer streams after its transcription, as a typed command's does") {
+    val c = connect()
+    startGame(c)
+    c.await("imageReady") // the opening scene's, which could come between
+    c.sendJson("type" -> "audioCommand", "audio" -> recording, "imageGeneration" -> false)
+    val types = Iterator.continually(c.received.poll(10, TimeUnit.SECONDS)).map(_("type").str)
+    types.next() shouldBe "transcription"
+    val answer = types.takeWhile(_ != "streamComplete").toList
+    answer should not be empty
+    all(answer) shouldBe "textChunk"
     c.close()
   }
 
@@ -325,7 +342,7 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     startGame(c)
     c.sendJson("type" -> "audioCommand", "audio" -> recording, "imageGeneration" -> false)
     c.await("transcription")("data")("text").str shouldBe "go north"
-    val response = c.await("commandResponse")("data")
+    val response = c.await("streamComplete")("data")
     response("scene")("locationName").str shouldBe "Small Hall"
     response("hasImage").bool shouldBe false
     c.close()
@@ -333,7 +350,7 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     val d = connect()
     startGame(d)
     d.sendJson("type" -> "audioCommand", "audio" -> recording)
-    val withImage = d.await("commandResponse")("data")
+    val withImage = d.await("streamComplete")("data")
     withImage("hasImage").bool shouldBe true
     d.await("imageReady")("data")("messageIndex").num shouldBe withImage("messageIndex").num
     d.close()
@@ -400,8 +417,8 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     ended("messageIndex").num shouldBe won("messageIndex").num
 
     // the player may play on
-    c.sendJson("type" -> "command", "command" -> "examine wall")
-    c.await("commandResponse")
+    c.sendJson("type" -> "streamCommand", "command" -> "examine wall")
+    c.await("streamComplete")
     c.received.toArray.map(_.asInstanceOf[ujson.Value]("type").str) should not contain "gameEnded"
     c.close()
 
@@ -428,12 +445,12 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     startGame(c)
     c.sendJson("type" -> "streamCommand", "command" -> "anger the provider")
     val error = c.await("error")("data")
-    error("error").str shouldBe "Streaming failed"
+    error("error").str shouldBe "Command failed"
     error("details").str should startWith("The AI service rejected the server's API key")
     ujson.write(error) should not include "SECRET"
     ujson.write(error) should not include "/Users/"
 
-    c.sendJson("type" -> "command", "command" -> "anger the provider")
+    c.sendJson("type" -> "audioCommand", "audio" -> spoken("anger the provider"))
     c.await("error")("data")("details").str should startWith("The AI service rejected the server's API key")
     c.close()
   }
@@ -449,7 +466,8 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     val refused = c.await("error")("data")
     refused("error").str shouldBe "Command too long"
     refused("details").str should include(s"${SzorkConfig.MaxCommandChars} characters")
-    c.sendJson("type" -> "command", "command" -> long)
+    c.sendJson("type" -> "audioCommand", "audio" -> spoken(long))
+    c.await("transcription")("data")("text").str shouldBe long // the player sees what was heard
     c.await("error")("data")("error").str shouldBe "Command too long"
 
     c.sendJson("type" -> "streamCommand", "command" -> "go north")

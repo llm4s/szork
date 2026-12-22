@@ -27,17 +27,19 @@ import org.llm4s.szork.media.MediaRef
   * executor, never on the WebSocket I/O thread. A session outlives its connection: a client that reconnects re-attaches
   * with `resumeSession`, and sessions with no connection expire after `sessionTtlMillis`. A game has at most one
   * session, so loading a game that is already open joins its session rather than starting a second writer to its saves;
-  * the connection that played it is told with `sessionTakenOver`. Media generation runs on `mediaEC` and `musicEC` and
-  * is delivered to whichever connection the session has when it finishes.
+  * the connection that played it is told with `sessionTakenOver`. Media generation runs on `mediaEC`, `musicEC` and
+  * `speechEC` and is delivered to whichever connection the session has when it finishes.
   *
   * @param address
   *   Address to listen on
   * @param workPool
-  *   Runs session work (each session's tasks in order), narration and other blocking handlers
+  *   Runs session work (each session's tasks in order) and other blocking handlers
   * @param mediaEC
   *   Runs image generation
   * @param musicEC
   *   Runs music generation, which blocks while it polls the provider, so slow music cannot hold up images
+  * @param speechEC
+  *   Runs narration, so speech that is slow to come cannot hold up turns, pictures or music
   * @param allowedOrigins
   *   Browser origins allowed to connect (None allows any). A handshake with another Origin header is refused, so web
   *   pages on other sites cannot drive the game (and its API credits); clients that send no Origin are allowed.
@@ -51,6 +53,7 @@ class TypedWebSocketServer(
   workPool: Executor,
   mediaEC: ExecutionContext,
   musicEC: ExecutionContext,
+  speechEC: ExecutionContext,
   autoSave: Boolean = true,
   sessionTtlMillis: Long = TypedWebSocketServer.DefaultSessionTtlMillis,
   allowedOrigins: Option[Set[String]] = None,
@@ -623,17 +626,19 @@ class TypedWebSocketServer(
     }
   }
 
-  /** Speaks an answer's `text`, off the session's executor. Speech that a newer answer has overtaken is not sent: the
-    * page tells them apart by message index, but a refused command's answer has the index of the one before it. Speech
-    * that fails is only logged, as the player has the text.
+  /** Speaks an answer's `text`, off the session's executor. Speech that a newer answer has overtaken, or whose session
+    * has ended, is not made if it has not been started, and not sent if it has: the page tells answers apart by message
+    * index, but a refused command's answer has the index of the one before it. Speech that fails is only logged, as the
+    * player has the text.
     */
   private def startNarration(session: GameSession, messageIndex: Int, text: String): Unit = {
     val narration = new Object
     session.latestNarration = narration
-    Future(session.engine.narrate(text))(using workEC).onComplete {
+    def wanted = !session.ended && (session.latestNarration eq narration)
+    Future(if (wanted) session.engine.narrate(text) else None)(using speechEC).onComplete {
       case Success(audio) =>
         audio
-          .filter(_ => session.latestNarration eq narration)
+          .filter(_ => wanted)
           .foreach(a => sendTo(session, NarrationReadyMessage(messageIndex, a)))
       case Failure(e) => logger.error(s"[${session.id}] Narration failed", e)
     }(using ExecutionContext.parasitic)

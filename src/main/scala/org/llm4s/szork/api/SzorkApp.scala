@@ -50,13 +50,13 @@ final class SzorkApp(
         t
       })
   }
-  // Session work (turns, saves) runs here, one task at a time per session, and so does narration, which takes seconds
-  // and would come too late behind pictures. Other media has its own pools, so slow providers cannot hold up turns.
-  // Music has a pool of its own because each job blocks for up to ~30s while it polls Replicate, which would otherwise
-  // hold up images.
+  // Session work (turns, saves) runs on the work pool, one task at a time per session. Media has its own pools, so slow
+  // providers cannot hold up turns. Music has one to itself because each job blocks for up to ~30s while it polls
+  // Replicate, which would otherwise hold up images; speech has one because it would come too late behind pictures.
   private val workPool = daemonPool("szork-work", 16)
   private val mediaPool = daemonPool("szork-media", 4)
   private val musicPool = daemonPool("szork-music", 4)
+  private val speechPool = daemonPool("szork-speech", 4)
 
   val wsServer: TypedWebSocketServer = new TypedWebSocketServer(
     address = new InetSocketAddress(config.host, config.wsPort),
@@ -67,6 +67,7 @@ final class SzorkApp(
     workPool = workPool,
     mediaEC = ExecutionContext.fromExecutor(mediaPool),
     musicEC = ExecutionContext.fromExecutor(musicPool),
+    speechEC = ExecutionContext.fromExecutor(speechPool),
     autoSave = config.autoSaveEnabled,
     sessionTtlMillis = config.sessionTtlMillis,
     allowedOrigins = Some(config.allowedOrigins),
@@ -123,7 +124,8 @@ final class SzorkApp(
     quietly("stopping the HTTP server")(http.stop())
     quietly("stopping the WebSocket server")(wsServer.stop(1000))
     quietly("stopping the thread pools") {
-      workPool.shutdownNow(); mediaPool.shutdownNow(); musicPool.shutdownNow(); caskMain.executionContext.shutdown()
+      workPool.shutdownNow(); mediaPool.shutdownNow(); musicPool.shutdownNow(); speechPool.shutdownNow()
+      caskMain.executionContext.shutdown()
     }
     // Langfuse sends traces in batches: flush the last one
     quietly("shutting down tracing")(tracing.foreach(_.close()))

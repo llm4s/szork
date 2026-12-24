@@ -100,8 +100,7 @@ case class ValidationError(
 // Category: Parsing errors
 case class ParseError(
   message: String,
-  override val cause: Option[Throwable] = None,
-  input: Option[String] = None
+  override val cause: Option[Throwable] = None
 ) extends SzorkError {
   override def userMessage: String = "The Dungeon Master's answer could not be read. Send the command again."
 }

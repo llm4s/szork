@@ -143,17 +143,19 @@ object MediaCache {
         .flatMap(_.images.filter(_.artStyle == artStyle).maxByOption(_.generatedAt))
         .map(_.path))
 
+  /** `startedAt` is when drawing began: a slow picture that finishes after its update must not count as the newer. */
   def cacheImage(
     gameId: String,
     locationId: String,
     imageDescription: String,
     artStyle: String,
     base64Content: String,
+    startedAt: Long,
     provider: String = ""): Unit = {
     val key = hashKey(s"$provider|$artStyle|$imageDescription")
     store(gameId, locationId, key, base64Content) { (index, path) =>
       val entries = entriesAt(index, locationId)
-      val entry = ImageEntry(key, artStyle, provider, imageDescription, path, System.currentTimeMillis())
+      val entry = ImageEntry(key, artStyle, provider, imageDescription, path, startedAt)
       MediaIndex(
         index.locations + (locationId -> entries.copy(images = entries.images.filterNot(_.key == key) :+ entry)))
     }

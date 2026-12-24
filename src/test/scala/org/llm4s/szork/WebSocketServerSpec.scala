@@ -315,6 +315,20 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     c.close()
   }
 
+  test("a voice command in which nothing was heard is an error, not a turn") {
+    val c = connect()
+    startGame(c)
+    c.await("imageReady") // the opening scene's, which could come between
+    for ((heard, turnId) <- List("" -> 1, " \r\n\t " -> 2)) {
+      c.sendJson("type" -> "audioCommand", "audio" -> spoken(heard), "turnId" -> turnId)
+      val messages = Iterator.continually(c.received.poll(10, TimeUnit.SECONDS))
+      val (before, last) = messages.span(m => !Set("streamComplete", "error")(m("type").str))
+      (before.toList :+ last.next()) shouldBe List(
+        ujson.Obj("type" -> "error", "data" -> ujson.Obj("error" -> "Nothing was heard", "turnId" -> turnId)))
+    }
+    c.close()
+  }
+
   test("every message about a turn has the id its command was sent with, if it had one") {
     val c = connect()
     startGame(c)

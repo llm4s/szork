@@ -1,13 +1,13 @@
 package org.llm4s.szork
 
 import org.llm4s.szork.config.ConfigReader
-import org.llm4s.error.LLMError
 import org.llm4s.llmconnect.model.{Conversation, SystemMessage, TokenUsage, ToolCall, ToolCallId, ToolMessage}
 import org.llm4s.szork.api.{EngineFactory, LLMConfig, SubagentConfig, SzorkConfig}
 import org.llm4s.szork.game._
 import org.llm4s.szork.stubs.{DmAnswers, ScriptedDm}
 import org.llm4s.testkit.{RecordedCall, Reply, ScriptedLLMClient}
-import org.llm4s.trace.{NoOpTracing, TraceEvent}
+import org.llm4s.trace.TraceEvent
+import org.llm4s.szork.stubs.RecordingTracing
 import org.scalatest.LoneElement
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
@@ -96,7 +96,7 @@ class DmSubagentsSpec extends AnyFunSuite with Matchers with LoneElement {
   private def engineWith(
     llm: ScriptedLLMClient,
     subagents: SubagentSettings = SubagentSettings.default,
-    tracing: Option[NoOpTracing] = None
+    tracing: Option[RecordingTracing] = None
   ): GameEngine =
     new GameEngine(
       llmClient = llm,
@@ -242,15 +242,12 @@ class DmSubagentsSpec extends AnyFunSuite with Matchers with LoneElement {
   }
 
   test("a subagent's run is traced as a child of the Dungeon Master's run") {
-    val events = ListBuffer.empty[TraceEvent]
-    val tracing = new NoOpTracing {
-      override def traceEvent(event: TraceEvent): Either[LLMError, Unit] = { events += event; Right(()) }
-    }
+    val tracing = new RecordingTracing
     val engine = engineWith(scripted(), tracing = Some(tracing))
     engine.initialize().isRight shouldBe true
     engine.processCommand("talk to the hermit").isRight shouldBe true
 
-    val runs = events.collect { case e: TraceEvent.AgentRunEnded => e }.toList
+    val runs = tracing.events.collect { case e: TraceEvent.AgentRunEnded => e }.toList
     val dmRuns = runs.filter(_.agent == GameEngine.AgentId)
     val child = runs.filter(_.agent == DmSubagents.NpcDialogueId).loneElement
     child.status.name shouldBe "completed"

@@ -2,14 +2,13 @@ package org.llm4s.szork
 
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
-import scala.collection.mutable.ListBuffer
-import org.llm4s.error.LLMError
 import org.llm4s.llmconnect.model.{SystemMessage, UserMessage}
 import org.llm4s.testkit.{Reply, ScriptedLLMClient}
-import org.llm4s.trace.{NoOpTracing, TraceEvent}
+import org.llm4s.trace.TraceEvent
 import org.llm4s.szork.game._
 import org.llm4s.szork.persistence.GameStateCodec
 import org.llm4s.szork.stubs.ScriptedDm
+import org.llm4s.szork.stubs.RecordingTracing
 
 class AdventureGeneratorSpec extends AnyFunSuite with Matchers {
 
@@ -46,7 +45,7 @@ class AdventureGeneratorSpec extends AnyFunSuite with Matchers {
   /** The same outline with an exit direction outside the schema's enum. */
   private val badAnswer: String = answer.replace("\"north\"", "\"north-east\"")
 
-  private def generate(llm: ScriptedLLMClient, tracing: Option[NoOpTracing] = None) =
+  private def generate(llm: ScriptedLLMClient, tracing: Option[RecordingTracing] = None) =
     AdventureGenerator.generateAdventureOutline("a drowned city", tracing)(using llm)
 
   test("a valid outline is decoded, with each location's exits, interactables, puzzles and secrets") {
@@ -219,12 +218,9 @@ class AdventureGeneratorSpec extends AnyFunSuite with Matchers {
   }
 
   test("generation runs as a traced agent") {
-    val events = ListBuffer.empty[TraceEvent]
-    val tracing = new NoOpTracing {
-      override def traceEvent(event: TraceEvent): Either[LLMError, Unit] = { events += event; Right(()) }
-    }
+    val tracing = new RecordingTracing
     generate(ScriptedLLMClient.always(Reply.text(answer)), Some(tracing)).isRight shouldBe true
-    events.collect { case e: TraceEvent.AgentRunEnded => (e.agent, e.status.name) }.toList shouldBe
+    tracing.events.collect { case e: TraceEvent.AgentRunEnded => (e.agent, e.status.name) }.toList shouldBe
       List((AdventureGenerator.AgentId, "completed"))
   }
 

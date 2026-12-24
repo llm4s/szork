@@ -155,7 +155,8 @@ object MediaCache {
     val key = hashKey(s"$provider|$artStyle|$imageDescription")
     store(gameId, locationId, key, base64Content) { (index, path) =>
       val entries = entriesAt(index, locationId)
-      val entry = ImageEntry(key, artStyle, provider, imageDescription, path, startedAt)
+      val latest = entries.images.find(_.key == key).fold(startedAt)(_.generatedAt max startedAt)
+      val entry = ImageEntry(key, artStyle, provider, imageDescription, path, latest)
       MediaIndex(
         index.locations + (locationId -> entries.copy(images = entries.images.filterNot(_.key == key) :+ entry)))
     }

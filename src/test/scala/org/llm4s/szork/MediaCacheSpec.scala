@@ -23,11 +23,17 @@ class MediaCacheSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
   test("a location's latest picture in an art style is how the place looks now") {
     val game = IdGenerator.gameId()
     MediaCache.latestImage(game, "hall", "pixel") shouldBe None
-    MediaCache.cacheImage(game, "hall", "a quiet hall", "pixel", b64("first"))
-    MediaCache.cacheImage(game, "hall", "a quiet hall", "painting", b64("painted"))
+    MediaCache.cacheImage(game, "hall", "a quiet hall", "pixel", b64("first"), System.currentTimeMillis())
+    MediaCache.cacheImage(game, "hall", "a quiet hall", "painting", b64("painted"), System.currentTimeMillis())
     MediaCache.latestImage(game, "hall", "pixel") shouldBe Some(b64("first"))
     Thread.sleep(5)
-    MediaCache.cacheImage(game, "hall", "the hall, its roof fallen in", "pixel", b64("ruined"))
+    MediaCache.cacheImage(
+      game,
+      "hall",
+      "the hall, its roof fallen in",
+      "pixel",
+      b64("ruined"),
+      System.currentTimeMillis())
     MediaCache.latestImage(game, "hall", "pixel") shouldBe Some(b64("ruined"))
     MediaCache.latestImage(game, "hall", "painting") shouldBe Some(b64("painted"))
     MediaCache.latestImage(game, "cellar", "pixel") shouldBe None
@@ -40,7 +46,7 @@ class MediaCacheSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
     (1 to 20).foreach { i =>
       pool.execute { () =>
         start.await()
-        MediaCache.cacheImage(game, s"loc$i", s"image $i", "pixel", b64(s"img$i"))
+        MediaCache.cacheImage(game, s"loc$i", s"image $i", "pixel", b64(s"img$i"), System.currentTimeMillis())
       }
     }
     start.countDown()
@@ -60,31 +66,31 @@ class MediaCacheSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
 
   test("media finished after a game's cache is cleared is not written") {
     val game = IdGenerator.gameId()
-    MediaCache.cacheImage(game, "a", "first", "pixel", b64("one"))
+    MediaCache.cacheImage(game, "a", "first", "pixel", b64("one"), System.currentTimeMillis())
     MediaCache.clearGameCache(game) shouldBe Right(())
 
     // A picture job still running when the game was deleted
-    MediaCache.cacheImage(game, "b", "second", "pixel", b64("two"))
+    MediaCache.cacheImage(game, "b", "second", "pixel", b64("two"), System.currentTimeMillis())
     Files.exists(root.resolve(game)) shouldBe false
   }
 
   test("a corrupt index is rebuilt by the next write") {
     val game = IdGenerator.gameId()
-    MediaCache.cacheImage(game, "a", "first", "pixel", b64("one"))
+    MediaCache.cacheImage(game, "a", "first", "pixel", b64("one"), System.currentTimeMillis())
     Files.writeString(root.resolve(game).resolve("metadata.json"), "{ not json")
     MediaCache.getCachedImage(game, "a", "first", "pixel") shouldBe None
 
-    MediaCache.cacheImage(game, "b", "second", "pixel", b64("two"))
+    MediaCache.cacheImage(game, "b", "second", "pixel", b64("two"), System.currentTimeMillis())
     MediaCache.getCachedImage(game, "b", "second", "pixel") shouldBe Some(b64("two"))
   }
 
   test("pruning drops expired files and then the least recently used, across games") {
     val (g1, g2) = (IdGenerator.gameId(), IdGenerator.gameId())
-    MediaCache.cacheImage(g1, "old", "old", "pixel", b64("x" * 100))
+    MediaCache.cacheImage(g1, "old", "old", "pixel", b64("x" * 100), System.currentTimeMillis())
     Thread.sleep(20)
-    MediaCache.cacheImage(g2, "mid", "mid", "pixel", b64("y" * 100))
+    MediaCache.cacheImage(g2, "mid", "mid", "pixel", b64("y" * 100), System.currentTimeMillis())
     Thread.sleep(20)
-    MediaCache.cacheImage(g1, "new", "new", "pixel", b64("z" * 100))
+    MediaCache.cacheImage(g1, "new", "new", "pixel", b64("z" * 100), System.currentTimeMillis())
     // Using "old" makes it the most recently used
     Thread.sleep(20)
     MediaCache.getCachedImage(g1, "old", "old", "pixel") shouldBe defined
@@ -110,8 +116,8 @@ class MediaCacheSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
   test("a picture is stored under the extension of what it is") {
     val game = IdGenerator.gameId()
     val jpeg = org.llm4s.szork.media.PictureFiles.shrink(png, 4)
-    MediaCache.cacheImage(game, "a", "jpeg", "pixel", jpeg)
-    MediaCache.cacheImage(game, "b", "png", "pixel", png)
+    MediaCache.cacheImage(game, "a", "jpeg", "pixel", jpeg, System.currentTimeMillis())
+    MediaCache.cacheImage(game, "b", "png", "pixel", png, System.currentTimeMillis())
     val names = Files.list(root.resolve(game).resolve("images")).iterator().asScala.map(_.getFileName.toString).toList
     names.filter(_.startsWith("a_")).foreach(_ should endWith(".jpg"))
     names.filter(_.startsWith("b_")).foreach(_ should endWith(".png"))
@@ -121,7 +127,7 @@ class MediaCacheSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
 
   test("pruning leaves files being written alone, and removes a game left with no media") {
     val game = IdGenerator.gameId()
-    MediaCache.cacheImage(game, "a", "first", "pixel", b64("one"))
+    MediaCache.cacheImage(game, "a", "first", "pixel", b64("one"), System.currentTimeMillis())
     val images = root.resolve(game).resolve("images")
     val inFlight = Files.createFile(images.resolve(".b_1234.png123.tmp"))
 
@@ -134,7 +140,7 @@ class MediaCacheSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
     MediaCache.prune(now = System.currentTimeMillis() + 10000, ttlMs = 1000, maxBytes = Long.MaxValue)
     Files.exists(root.resolve(game)) shouldBe false
     // and the game can cache again
-    MediaCache.cacheImage(game, "a", "again", "pixel", b64("two"))
+    MediaCache.cacheImage(game, "a", "again", "pixel", b64("two"), System.currentTimeMillis())
     MediaCache.getCachedImage(game, "a", "again", "pixel") shouldBe Some(b64("two"))
   }
 

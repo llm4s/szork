@@ -785,8 +785,8 @@ object TypedWebSocketServer {
     * records MP4, Chrome and Firefox WebM or Ogg). An absent or unknown type is taken to be WebM.
     */
   private[szork] def recordingFileName(mimeType: Option[String]): String = {
-    val extension = mimeType.map(_.split(';').head.trim).flatMap(RecordingExtensions.get)
-    s"recording.${extension.getOrElse("webm")}"
+    val essence = mimeType.map(_.takeWhile(_ != ';').trim.toLowerCase)
+    s"recording.${essence.flatMap(RecordingExtensions.get).getOrElse("webm")}"
   }
 
   /** Whether a handshake with `origin` may connect: always without an Origin header (non-browser clients). */

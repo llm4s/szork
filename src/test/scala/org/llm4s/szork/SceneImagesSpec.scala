@@ -21,12 +21,13 @@ import org.llm4s.szork.api.{Capabilities, ImageProvider, SzorkConfig}
 import org.llm4s.szork.error.ImageGenerationError
 import org.llm4s.szork.game.IdGenerator
 import org.llm4s.szork.media.{MediaCache, SceneImageClient, SceneImages}
-import org.llm4s.trace.{NoOpTracing, TraceEvent}
+import org.llm4s.trace.TraceEvent
+import org.llm4s.szork.media.Directories.deleteRecursively
+import org.llm4s.szork.stubs.RecordingTracing
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
 import scala.collection.mutable.ListBuffer
-import scala.jdk.CollectionConverters._
 
 class SceneImagesSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
 
@@ -62,8 +63,7 @@ class SceneImagesSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
 
   private val root: Path = Files.createTempDirectory("szork-scene-images-test")
   override def beforeAll(): Unit = MediaCache.useCacheDirectory(root)
-  override def afterAll(): Unit =
-    Files.walk(root).iterator().asScala.toList.reverse.foreach(Files.deleteIfExists)
+  override def afterAll(): Unit = deleteRecursively(root)
 
   private def providerConfig(provider: ImageProvider, env: (String, String)*) =
     SceneImages.providerConfig(provider, FakeReader(env.toMap))
@@ -138,16 +138,13 @@ class SceneImagesSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
   // --- the llm4s client and its tracing ---
 
   test("the llm4s client reports each image call to the Dungeon Master's tracing") {
-    val events = ListBuffer.empty[TraceEvent]
-    val tracing = new NoOpTracing {
-      override def traceEvent(event: TraceEvent): Either[LLMError, Unit] = { events += event; Right(()) }
-    }
+    val tracing = new RecordingTracing
     // Nothing listens on port 1, so the call fails at once, and is still traced
     val config = StableDiffusionConfig(baseUrl = "http://127.0.0.1:1")
     val client = SceneImages.llm4sClient(config, Some(tracing)).fold(fail(_), identity)
     client shouldBe a[InstrumentedImageGenerationClient]
     client.generateImage("a cave", SceneImages.Options).isLeft shouldBe true
-    events.collect { case e: TraceEvent.ImageGenerationCompleted => (e.provider, e.success) }.toList shouldBe
+    tracing.events.collect { case e: TraceEvent.ImageGenerationCompleted => (e.provider, e.success) }.toList shouldBe
       List((Some("stable-diffusion"), false))
   }
 

@@ -39,6 +39,15 @@ class MediaCacheSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
     MediaCache.latestImage(game, "cellar", "pixel") shouldBe None
   }
 
+  test("a picture stored again with an earlier start time keeps its later one") {
+    val game = IdGenerator.gameId()
+    // A look drawn again (3) after another (2), then its slow first drawing (1) finishes
+    List(("a hall", 3L), ("a burnt hall", 2L), ("a hall", 1L)).foreach { case (look, startedAt) =>
+      MediaCache.cacheImage(game, "hall", look, "pixel", b64(look), startedAt)
+    }
+    MediaCache.latestImage(game, "hall", "pixel") shouldBe Some(b64("a hall"))
+  }
+
   test("concurrent writes for one game keep every entry") {
     val game = IdGenerator.gameId()
     val pool = Executors.newFixedThreadPool(8)

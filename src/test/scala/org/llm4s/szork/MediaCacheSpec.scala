@@ -9,14 +9,14 @@ import org.scalatest.matchers.should.Matchers
 import scala.jdk.CollectionConverters._
 import org.llm4s.szork.game.IdGenerator
 import org.llm4s.szork.media.MediaCache
+import org.llm4s.szork.media.Directories.deleteRecursively
 
 /** Regression tests for issue #26: concurrent writes, index integrity and pruning. */
 class MediaCacheSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
   private val root: Path = Files.createTempDirectory("szork-cache-test")
 
   override def beforeAll(): Unit = MediaCache.useCacheDirectory(root)
-  override def afterAll(): Unit =
-    Files.walk(root).iterator().asScala.toList.reverse.foreach(Files.deleteIfExists)
+  override def afterAll(): Unit = deleteRecursively(root)
 
   private def b64(s: String) = Base64.getEncoder.encodeToString(s.getBytes)
 

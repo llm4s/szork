@@ -1,18 +1,16 @@
 package org.llm4s.szork
 
-import scala.collection.mutable.ListBuffer
-
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
 import org.llm4s.szork.config.ConfigReader
-import org.llm4s.error.LLMError
-import org.llm4s.trace.{NoOpTracing, TraceEvent}
+import org.llm4s.trace.TraceEvent
 import org.llm4s.testkit.{Reply, ScriptedLLMClient}
 import org.llm4s.szork.api.{AgentTracing, SpeechConfig}
 import org.llm4s.szork.error.{ConfigurationError, ValidationError}
 import org.llm4s.szork.game.{GameConstants, GameEngine}
 import org.llm4s.szork.media.{SpeechToText, TextToSpeech}
 import org.llm4s.szork.stubs.{DmAnswers, ScriptedDm}
+import org.llm4s.szork.stubs.RecordingTracing
 
 /** The llm4s features Szork uses beyond the agent loop: step limits, tracing, structured output's correction of an
   * invalid answer, and speech (issue #29). The other middleware have their own specs (`RepeatedToolCallsSpec`,
@@ -31,15 +29,12 @@ class Llm4sFeaturesSpec extends AnyFunSuite with Matchers {
   }
 
   test("each of the Dungeon Master's turns, streamed or not, is traced as a completed run") {
-    val events = ListBuffer.empty[TraceEvent]
-    val tracing = new NoOpTracing {
-      override def traceEvent(event: TraceEvent): Either[LLMError, Unit] = { events += event; Right(()) }
-    }
+    val tracing = new RecordingTracing
     val engine = new GameEngine(ScriptedDm(), "traced", tracing = Some(tracing))
     engine.initialize().isRight shouldBe true
     engine.processCommand("go north", onTextChunk = Some(_ => ())).isRight shouldBe true
 
-    val runs = events.collect { case e: TraceEvent.AgentRunEnded => e }.toList
+    val runs = tracing.events.collect { case e: TraceEvent.AgentRunEnded => e }.toList
     runs.map(r => (r.agent, r.status.name)) shouldBe List.fill(2)((GameEngine.AgentId, "completed"))
     runs.map(_.threadId).distinct should have size 1 // one game, one thread
   }

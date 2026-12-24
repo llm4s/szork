@@ -151,7 +151,7 @@ final class SceneImageClient(
               s"Image generated in ${System.currentTimeMillis() - start}ms (${image.data.length} chars base64, " +
                 s"${picture.length} as kept)")
             place.foreach { case (game, location) =>
-              MediaCache.cacheImage(game, location, prompt, style, picture, cacheTag)
+              MediaCache.cacheImage(game, location, prompt, style, picture, start, cacheTag)
             }
             Right(picture)
           case Left(error) =>

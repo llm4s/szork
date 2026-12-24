@@ -239,7 +239,7 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     c.await("imageReady")
     // The server's image client keeps what it draws in the game's media cache; the test's fake one does not
     val style = AdventureLibrary.styleOf(sessions.getSession(started("sessionId").str).get.artStyle.map(_.id))
-    MediaCache.cacheImage(gameId, "cavern_entrance", "the entrance", style, "QUJD")
+    MediaCache.cacheImage(gameId, "cavern_entrance", "the entrance", style, "QUJD", System.currentTimeMillis())
     c.sendJson("type" -> "streamCommand", "command" -> "examine wall")
     c.await("streamComplete")
     val again = connect()

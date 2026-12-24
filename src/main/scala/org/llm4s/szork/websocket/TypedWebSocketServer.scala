@@ -562,6 +562,8 @@ class TypedWebSocketServer(
               logger.warn(s"[${session.id}] Transcription failed: ${error.message}")
               error.userMessage
             }) match {
+          case Right(transcription) if transcription.isBlank =>
+            sendTo(session, ErrorMessage("Nothing was heard", turnId = request.turnId))
           case Right(transcription) =>
             sendTo(session, TranscriptionMessage(transcription, request.turnId))
             val command = StreamCommandRequest(transcription, request.imageGeneration, request.turnId)

@@ -288,6 +288,8 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     TypedWebSocketServer.recordingFileName(Some("audio/wav")) shouldBe "recording.wav"
     TypedWebSocketServer.recordingFileName(Some("audio/mpeg")) shouldBe "recording.mp3"
     TypedWebSocketServer.recordingFileName(Some("audio/flac")) shouldBe "recording.flac"
+    TypedWebSocketServer.recordingFileName(Some("audio/x-flac")) shouldBe "recording.flac"
+    TypedWebSocketServer.recordingFileName(Some(";")) shouldBe "recording.webm"
     TypedWebSocketServer.recordingFileName(Some("video/x-flv/../../etc")) shouldBe "recording.webm"
     TypedWebSocketServer.recordingFileName(None) shouldBe "recording.webm"
 

@@ -1,10 +1,8 @@
 package org.llm4s.szork
 
-import java.net.{InetSocketAddress, ServerSocket, URI}
+import java.net.{InetSocketAddress, ServerSocket}
 import java.nio.file.{Files, Path}
-import java.util.concurrent.{CountDownLatch, Executors, LinkedBlockingQueue, TimeUnit}
-import org.java_websocket.client.WebSocketClient
-import org.java_websocket.handshake.ServerHandshake
+import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
@@ -18,7 +16,7 @@ import org.llm4s.szork.game.GameEngine
 import org.llm4s.szork.media.Directories.deleteRecursively
 import org.llm4s.szork.persistence.StepPersistence
 import org.llm4s.szork.spi.{MusicClient, TTSClient}
-import org.llm4s.szork.stubs.{DmAnswers, FakeImageClient, LocalServer, ScriptedDm}
+import org.llm4s.szork.stubs.{DmAnswers, FakeImageClient, LocalServer, ScriptedDm, TestWsClient}
 import org.llm4s.szork.websocket.TypedWebSocketServer
 
 /** Session lifecycle over real connections, with saves on: one session per game, ending a game's session, music and
@@ -162,36 +160,15 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     deleteRecursively(saveRoot)
   }
 
-  private final class Client(to: Int = port) extends WebSocketClient(new URI(s"ws://127.0.0.1:$to")) {
-    val received = new LinkedBlockingQueue[ujson.Value]()
-    override def onOpen(handshake: ServerHandshake): Unit = ()
-    override def onMessage(message: String): Unit = received.put(ujson.read(message))
-    override def onClose(code: Int, reason: String, remote: Boolean): Unit = ()
-    override def onError(ex: Exception): Unit = ()
-
-    def sendJson(fields: (String, ujson.Value)*): Unit = send(ujson.write(ujson.Obj.from(fields)))
-
-    /** The next message of type `tpe`, skipping others. */
-    def await(tpe: String, seconds: Int = 10): ujson.Value = {
-      val deadline = System.currentTimeMillis() + seconds * 1000L
-      while (System.currentTimeMillis() < deadline) {
-        val msg = received.poll(deadline - System.currentTimeMillis(), TimeUnit.MILLISECONDS)
-        if (msg != null && msg("type").str == tpe) return msg
-        if (msg != null && msg("type").str == "error" && tpe != "error") fail(s"unexpected error: $msg")
-      }
-      fail(s"no '$tpe' message within ${seconds}s")
-    }
-  }
-
-  private def connect(to: Int = port): Client = {
-    val c = new Client(to)
+  private def connect(to: Int = port): TestWsClient = {
+    val c = new TestWsClient(to)
     c.connectBlocking(5, TimeUnit.SECONDS) shouldBe true
     c.await("connected")
     c
   }
 
   /** Starts a game and waits until its first step is saved; returns (sessionId, gameId). */
-  private def startGame(c: Client): (String, String) = {
+  private def startGame(c: TestWsClient): (String, String) = {
     c.sendJson("type" -> "newGame", "theme" -> "caves", "music" -> false)
     val data = c.await("gameStarted")("data")
     val gameId = data("gameId").str
@@ -205,7 +182,7 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     condition shouldBe true
   }
 
-  private def loadGame(c: Client, gameId: String): Unit =
+  private def loadGame(c: TestWsClient, gameId: String): Unit =
     c.sendJson("type" -> "loadGame", "gameId" -> gameId, "music" -> false)
 
   test("loading a game that is already open joins its session instead of starting a second one") {
@@ -460,7 +437,7 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
   }
 
   /** The types of the messages `c` has been sent, up to the answer to a ping sent now. */
-  private def typesSoFar(c: Client): List[String] = {
+  private def typesSoFar(c: TestWsClient): List[String] = {
     c.sendJson("type" -> "ping", "timestamp" -> 1)
     Iterator.continually(c.received.poll(10, TimeUnit.SECONDS)).map(_("type").str).takeWhile(_ != "pong").toList
   }

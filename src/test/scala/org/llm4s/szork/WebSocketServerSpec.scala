@@ -1,9 +1,7 @@
 package org.llm4s.szork
 
-import java.net.{InetSocketAddress, ServerSocket, URI}
-import java.util.concurrent.{Executors, LinkedBlockingQueue, TimeUnit}
-import org.java_websocket.client.WebSocketClient
-import org.java_websocket.handshake.ServerHandshake
+import java.net.{InetSocketAddress, ServerSocket}
+import java.util.concurrent.{Executors, TimeUnit}
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
@@ -17,7 +15,7 @@ import org.llm4s.szork.adventures.AdventureLibrary
 import org.llm4s.szork.media.MediaCache
 import org.llm4s.szork.game.{AdventureOutline, ExitOutline, GameEngine, LocationOutline, PlayerInputGuardrail}
 import org.llm4s.llmconnect.model.Conversation
-import org.llm4s.szork.stubs.{DmAnswers, FakeImageClient, LocalServer, ScriptedDm}
+import org.llm4s.szork.stubs.{DmAnswers, FakeImageClient, LocalServer, ScriptedDm, TestWsClient}
 import org.llm4s.testkit.Reply
 import org.llm4s.szork.websocket.TypedWebSocketServer
 import org.llm4s.szork.websocket.protocol._
@@ -147,36 +145,14 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     mediaPool.shutdownNow()
   }
 
-  /** A client that records every message it receives. */
-  private final class Client extends WebSocketClient(new URI(s"ws://127.0.0.1:$port")) {
-    val received = new LinkedBlockingQueue[ujson.Value]()
-    override def onOpen(handshake: ServerHandshake): Unit = ()
-    override def onMessage(message: String): Unit = received.put(ujson.read(message))
-    override def onClose(code: Int, reason: String, remote: Boolean): Unit = ()
-    override def onError(ex: Exception): Unit = ()
-
-    def sendJson(fields: (String, ujson.Value)*): Unit = send(ujson.write(ujson.Obj.from(fields)))
-
-    /** The next message of type `tpe`, skipping others. */
-    def await(tpe: String, seconds: Int = 10): ujson.Value = {
-      val deadline = System.currentTimeMillis() + seconds * 1000L
-      while (System.currentTimeMillis() < deadline) {
-        val msg = received.poll(deadline - System.currentTimeMillis(), TimeUnit.MILLISECONDS)
-        if (msg != null && msg("type").str == tpe) return msg
-        if (msg != null && msg("type").str == "error" && tpe != "error") fail(s"unexpected error: $msg")
-      }
-      fail(s"no '$tpe' message within ${seconds}s")
-    }
-  }
-
-  private def connect(): Client = {
-    val c = new Client
+  private def connect(): TestWsClient = {
+    val c = new TestWsClient(port)
     c.connectBlocking(5, TimeUnit.SECONDS) shouldBe true
     c.await("connected")
     c
   }
 
-  private def startGame(c: Client): ujson.Value = {
+  private def startGame(c: TestWsClient): ujson.Value = {
     c.sendJson("type" -> "newGame", "theme" -> "caves", "image" -> true)
     c.await("gameStarted")
   }

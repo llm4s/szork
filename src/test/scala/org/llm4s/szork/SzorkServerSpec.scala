@@ -1,10 +1,8 @@
 package org.llm4s.szork
 
-import java.net.{ServerSocket, URI}
+import java.net.ServerSocket
 import java.nio.file.{Files, Path}
-import java.util.concurrent.{LinkedBlockingQueue, TimeUnit}
-import org.java_websocket.client.WebSocketClient
-import org.java_websocket.handshake.ServerHandshake
+import java.util.concurrent.TimeUnit
 import org.scalatest.BeforeAndAfterAll
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
@@ -14,7 +12,7 @@ import org.llm4s.szork.api._
 import org.llm4s.szork.game.{GameEngine, IdGenerator}
 import org.llm4s.szork.media.Directories.deleteRecursively
 import org.llm4s.szork.persistence.StepPersistence
-import org.llm4s.szork.stubs.{LocalServer, ScriptedDm}
+import org.llm4s.szork.stubs.{LocalServer, ScriptedDm, TestWsClient}
 
 /** The whole server - HTTP routes and WebSocket gameplay - started from a config and scripted LLMs, over real
   * connections.
@@ -112,29 +110,8 @@ class SzorkServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
     } finally socket.close()
   }
 
-  private final class Client extends WebSocketClient(new URI(s"ws://127.0.0.1:${config.wsPort}")) {
-    val received = new LinkedBlockingQueue[ujson.Value]()
-    override def onOpen(handshake: ServerHandshake): Unit = ()
-    override def onMessage(message: String): Unit = received.put(ujson.read(message))
-    override def onClose(code: Int, reason: String, remote: Boolean): Unit = ()
-    override def onError(ex: Exception): Unit = ()
-
-    def sendJson(fields: (String, ujson.Value)*): Unit = send(ujson.write(ujson.Obj.from(fields)))
-
-    /** The next message of type `tpe`, skipping others. */
-    def await(tpe: String, seconds: Int = 10): ujson.Value = {
-      val deadline = System.currentTimeMillis() + seconds * 1000L
-      while (System.currentTimeMillis() < deadline) {
-        val msg = received.poll(deadline - System.currentTimeMillis(), TimeUnit.MILLISECONDS)
-        if (msg != null && msg("type").str == tpe) return msg
-        if (msg != null && msg("type").str == "error" && tpe != "error") fail(s"unexpected error: $msg")
-      }
-      fail(s"no '$tpe' message within ${seconds}s")
-    }
-  }
-
-  private def connect(): Client = {
-    val c = new Client
+  private def connect(): TestWsClient = {
+    val c = new TestWsClient(config.wsPort)
     c.connectBlocking(5, TimeUnit.SECONDS) shouldBe true
     c.await("connected")
     c
@@ -147,7 +124,7 @@ class SzorkServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
   }
 
   /** Starts a game over the WebSocket and waits until it is saved; returns (sessionId, gameId). */
-  private def startGame(c: Client): (String, String) = {
+  private def startGame(c: TestWsClient): (String, String) = {
     c.sendJson("type" -> "newGame", "theme" -> "caves")
     val data = c.await("gameStarted")("data")
     val gameId = data("gameId").str
@@ -308,7 +285,7 @@ class SzorkServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
     requests.get(s"$http/api/library/adventures/the-lamp-room/adventure.json", check = false).statusCode shouldBe 404
     requests.get(s"$http/api/library/adventures/the-lamp-room/images/nope.jpg", check = false).statusCode shouldBe 404
 
-    val c = new Client
+    val c = new TestWsClient(config.wsPort)
     c.connectBlocking(5, TimeUnit.SECONDS) shouldBe true
     c.sendJson("type" -> "newGame", "adventureId" -> "the-lamp-room")
     val started = c.await("gameStarted")("data")

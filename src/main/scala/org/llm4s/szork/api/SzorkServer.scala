@@ -1,6 +1,7 @@
 package org.llm4s.szork.api
 
 import org.slf4j.LoggerFactory
+import scala.concurrent.ExecutionContext
 import scala.util.control.NonFatal
 
 /** Starts the server from the environment's configuration (see [[SzorkConfig.load]]). */
@@ -32,6 +33,11 @@ object SzorkServer {
             sys.exit(1)
         }
         sys.addShutdownHook(app.stop())
+        app.wsServer.failed.foreach { _ =>
+          // Without the game socket nobody can play, so do not stay up looking healthy
+          logger.error(s"The WebSocket server (port ${config.wsPort}) has stopped: shutting down")
+          sys.exit(1)
+        }(using ExecutionContext.global)
         logger.info(s"Szork server started on http://${config.host}:${config.port}")
     }
   }

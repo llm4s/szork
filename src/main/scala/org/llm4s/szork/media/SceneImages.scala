@@ -140,6 +140,10 @@ final class SceneImageClient(
     } match {
       case Some(cached) =>
         logger.info(s"Using cached image for ${place.mkString}")
+        // Stored again as of now: asked for again, it is how the place looks now (see MediaCache.latestImage)
+        place.foreach { case (game, location) =>
+          MediaCache.cacheImage(game, location, prompt, style, cached, System.currentTimeMillis(), cacheTag)
+        }
         Right(cached)
       case None =>
         val start = System.currentTimeMillis()

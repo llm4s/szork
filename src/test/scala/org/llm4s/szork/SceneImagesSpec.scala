@@ -183,6 +183,18 @@ class SceneImagesSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
     MediaCache.latestImage(game, "hall", "pixel") shouldBe Some(b64("png:a burnt hall"))
   }
 
+  test("a place that returns to an earlier look keeps it on the next visit, without drawing it again") {
+    val game = IdGenerator.gameId()
+    val llm4s = new FakeLlm4sImageClient(image)
+    val client = new SceneImageClient(llm4s, "test/model")
+    List("a hall", "a burnt hall", "a hall").foreach { look =>
+      client.generateScene(look, "pixel", Some(game), Some("hall"))
+      Thread.sleep(5)
+    }
+    MediaCache.latestImage(game, "hall", "pixel") shouldBe Some(b64("png:a hall"))
+    llm4s.calls.get shouldBe 2
+  }
+
   test("another provider or model does not reuse a cached image") {
     val game = IdGenerator.gameId()
     val first = new FakeLlm4sImageClient(image)

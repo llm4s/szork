@@ -776,15 +776,17 @@ object TypedWebSocketServer {
     "audio/x-wav" -> "wav",
     "audio/wave" -> "wav",
     "audio/mpeg" -> "mp3",
-    "audio/mp3" -> "mp3"
+    "audio/mp3" -> "mp3",
+    "audio/flac" -> "flac",
+    "audio/x-flac" -> "flac"
   )
 
   /** The file name a recording of `mimeType` is uploaded to the transcriber as: its extension says the format (Safari
     * records MP4, Chrome and Firefox WebM or Ogg). An absent or unknown type is taken to be WebM.
     */
   private[szork] def recordingFileName(mimeType: Option[String]): String = {
-    val essence = mimeType.map(_.takeWhile(_ != ';').trim.toLowerCase)
-    s"recording.${essence.flatMap(RecordingExtensions.get).getOrElse("webm")}"
+    val extension = mimeType.map(_.split(';').head.trim).flatMap(RecordingExtensions.get)
+    s"recording.${extension.getOrElse("webm")}"
   }
 
   /** Whether a handshake with `origin` may connect: always without an Origin header (non-browser clients). */

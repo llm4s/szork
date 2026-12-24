@@ -69,7 +69,7 @@ adds (DNS rebinding); an `Origin`, if it has one, must be in `SZORK_ALLOWED_ORIG
 validation (**api/ThemeValidator.scala**) and adventure generation. **api/GameChoices.scala** - `GameTheme` and
 `ArtStyle`. **api/SzorkServer.scala** - the `main`: it loads the config, refuses to start (exit 1, reasons in the log)
 on an unusable port, an unknown `SZORK_LLM_PROVIDER` or `SZORK_REASONING_EFFORT`, or no LLM (`SzorkConfig.validate`),
-and starts `SzorkApp.fromConfig`.
+and starts `SzorkApp.fromConfig`. If the WebSocket server fails later (`TypedWebSocketServer.failed`), it exits 1.
 
 **api/SzorkConfig.scala** - The one reader of `SZORK_*` settings (`SzorkConfig.load`); everything else is handed the
 values it needs. The LLM providers and their default models are llm4s named provider sections in

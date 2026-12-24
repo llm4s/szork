@@ -84,6 +84,11 @@ class TypedWebSocketServer(
   }
 
   private val listening = Promise[Unit]()
+  private val died = Promise[Unit]()
+  @volatile private var stopping = false
+
+  /** Completes if a server that was listening stops without [[stop]] having been asked for: it failed. */
+  val failed: Future[Unit] = died.future
 
   // ============= Connection lifecycle =============
 
@@ -95,6 +100,15 @@ class TypedWebSocketServer(
     Await.result(listening.future, timeout)
   }
 
+  // A failure shows in onError, in run() returning, or both: an Error is not reported to onError, and after a
+  // RuntimeException the library's own stop() waits for its own thread for ever, so run() never returns
+  private def reportFailure(): Unit =
+    if (!stopping && listening.future.value.exists(_.isSuccess)) died.trySuccess(())
+
+  override def run(): Unit =
+    try super.run()
+    finally reportFailure()
+
   override def onStart(): Unit = {
     logger.info(s"WebSocket server started on $address")
     sweeper.scheduleAtFixedRate(() => expireSessions(), 1, 1, TimeUnit.MINUTES)
@@ -102,6 +116,7 @@ class TypedWebSocketServer(
   }
 
   override def stop(timeout: Int): Unit = {
+    stopping = true
     sweeper.shutdownNow()
     super.stop(timeout)
   }
@@ -129,10 +144,13 @@ class TypedWebSocketServer(
     detach(conn)
   }
 
-  // With no connection the error is the server's own, which before onStart means it could not start
+  // With no connection the error is the server's own: before onStart it could not start, after it the server is failing
   override def onError(conn: WebSocket, ex: Exception): Unit = {
     logger.error("WebSocket error", ex)
-    if (conn == null) listening.tryFailure(ex)
+    if (conn == null) {
+      listening.tryFailure(ex)
+      reportFailure()
+    }
   }
 
   /** Makes `conn` the connection of `session`, taking it from any connection that had it; that connection is told with

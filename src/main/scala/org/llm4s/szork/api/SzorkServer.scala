@@ -1,6 +1,7 @@
 package org.llm4s.szork.api
 
 import org.slf4j.LoggerFactory
+import scala.util.control.NonFatal
 
 /** Starts the server from the environment's configuration (see [[SzorkConfig.load]]). */
 object SzorkServer {
@@ -23,7 +24,13 @@ object SzorkServer {
         logger.error(s"Failed to initialize LLM client: $error")
         sys.exit(1)
       case Right(app) =>
-        app.start()
+        try app.start()
+        catch {
+          case NonFatal(e) =>
+            logger.error(s"The server cannot listen on ${config.host}:${config.port} and :${config.wsPort}", e)
+            // Explicit, as threads already started would keep the process alive
+            sys.exit(1)
+        }
         sys.addShutdownHook(app.stop())
         logger.info(s"Szork server started on http://${config.host}:${config.port}")
     }

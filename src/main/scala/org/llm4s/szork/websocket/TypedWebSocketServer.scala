@@ -11,7 +11,8 @@ import org.java_websocket.handshake.{ClientHandshake, ServerHandshakeBuilder}
 import org.java_websocket.server.WebSocketServer
 import org.slf4j.LoggerFactory
 import scala.collection.concurrent.TrieMap
-import scala.concurrent.{ExecutionContext, Future}
+import scala.concurrent.{Await, ExecutionContext, Future, Promise}
+import scala.concurrent.duration._
 import scala.util.{Failure, Success, Try}
 import org.llm4s.szork.websocket.protocol._
 import org.llm4s.szork.api._
@@ -82,11 +83,22 @@ class TypedWebSocketServer(
     t
   }
 
+  private val listening = Promise[Unit]()
+
   // ============= Connection lifecycle =============
+
+  /** Starts the server and waits until it is listening. Throws if it cannot (the port is taken, say), or if the library
+    * reports neither within `timeout`.
+    */
+  def startAndAwait(timeout: FiniteDuration = 10.seconds): Unit = {
+    start()
+    Await.result(listening.future, timeout)
+  }
 
   override def onStart(): Unit = {
     logger.info(s"WebSocket server started on $address")
     sweeper.scheduleAtFixedRate(() => expireSessions(), 1, 1, TimeUnit.MINUTES)
+    listening.trySuccess(())
   }
 
   override def stop(timeout: Int): Unit = {
@@ -117,8 +129,11 @@ class TypedWebSocketServer(
     detach(conn)
   }
 
-  override def onError(conn: WebSocket, ex: Exception): Unit =
+  // With no connection the error is the server's own, which before onStart means it could not start
+  override def onError(conn: WebSocket, ex: Exception): Unit = {
     logger.error("WebSocket error", ex)
+    if (conn == null) listening.tryFailure(ex)
+  }
 
   /** Makes `conn` the connection of `session`, taking it from any connection that had it; that connection is told with
     * [[SessionTakenOverMessage]], so it stops resuming the session. A session `conn` played before is left without a

@@ -8,6 +8,7 @@ import org.llm4s.llmconnect.LLMClient
 import org.llm4s.trace.Tracing
 import scala.concurrent.ExecutionContext
 import scala.concurrent.duration.FiniteDuration
+import scala.util.control.NonFatal
 import java.net.InetSocketAddress
 import java.util.concurrent.{ExecutorService, Executors}
 import org.llm4s.szork.adapters.DefaultSTTClient
@@ -102,10 +103,17 @@ final class SzorkApp(
       .setHandler(guarded)
       .build
 
+  /** Opens both ports, or neither: if one cannot be opened the server is stopped and the failure thrown. */
   def start(): Unit = {
     wsServer.setReuseAddr(true)
-    wsServer.start()
-    http.start()
+    try {
+      wsServer.startAndAwait()
+      http.start()
+    } catch {
+      case NonFatal(e) =>
+        stop()
+        throw e
+    }
     SzorkApp.logFeatures(logger, config, capabilities)
     SzorkApp.warnIfExposed(logger, config)
     logger.info(s"Adventure Library: ${library.list.size} adventures in ${config.adventuresDirectory}")

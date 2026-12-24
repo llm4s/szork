@@ -1,5 +1,5 @@
 /**
- * Types for the HTTP API (src/main/scala/org/llm4s/szork/api/SzorkServer.scala) and the adventure
+ * Types for the HTTP API (src/main/scala/org/llm4s/szork/api/SzorkRoutes.scala) and the adventure
  * choices passed between the setup screens and the game.
  */
 
@@ -46,12 +46,16 @@ export interface ItemOutline {
   name: string;
   description: string;
   purpose: string;
+  /** The id of the location where the item is first found; null if it is given, made or carried from the start. */
+  location: string | null;
 }
 
 export interface CharacterOutline {
   name: string;
   role: string;
   description: string;
+  /** The id of the location where the character is first met; null if never met in person. */
+  location: string | null;
 }
 
 /** A server feature: `enabled` in its configuration, `available` when it also has the credentials it needs. */

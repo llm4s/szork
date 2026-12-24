@@ -27,7 +27,7 @@ object SzorkServer {
         try app.start()
         catch {
           case NonFatal(e) =>
-            logger.error(s"The server cannot listen on ${config.host}:${config.port} and :${config.wsPort}", e)
+            logger.error(s"The server cannot start (HTTP port ${config.port}, WebSocket port ${config.wsPort})", e)
             // Explicit, as threads already started would keep the process alive
             sys.exit(1)
         }

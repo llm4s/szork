@@ -26,9 +26,16 @@
         Start New Adventure
       </v-btn>
 
-      <div v-if="adventures.length > 0" class="saved-games-section ready-made-section">
+      <div v-if="adventures.length > 0 || adventuresError" class="saved-games-section ready-made-section">
         <h2 class="section-title">Ready-Made Adventures</h2>
-        <div class="games-grid">
+        <div v-if="adventuresError" class="adventures-error" role="alert">
+          <p>Could not fetch ready-made adventures.</p>
+          <v-btn variant="outlined" :loading="loadingAdventures" :disabled="loadingAdventures" @click="loadAdventures">
+            <v-icon start>mdi-refresh</v-icon>
+            Try again
+          </v-btn>
+        </div>
+        <div v-else class="games-grid">
           <v-card
             v-for="adventure in adventures"
             :key="adventure.id"
@@ -167,6 +174,8 @@ export default defineComponent({
     const savedGames = ref<SavedGameSummary[]>([]);
     // The adventure library: adventures kept to be played again
     const adventures = ref<AdventureSummary[]>([]);
+    const loadingAdventures = ref(false);
+    const adventuresError = ref(false);
     const loading = ref(true);
     // The saved games could not be fetched (rather than there being none)
     const gamesError = ref(false);
@@ -200,11 +209,17 @@ export default defineComponent({
     };
 
     const loadAdventures = async () => {
+      loadingAdventures.value = true;
       try {
         const response = await getJson<AdventuresResponse>("/api/adventures");
-        if (response.status === "success") adventures.value = response.adventures;
+        if (response.status !== "success") throw new Error("The server refused");
+        adventures.value = response.adventures;
+        adventuresError.value = false;
       } catch (error) {
         console.warn("Unable to fetch the adventure library:", error);
+        adventuresError.value = true;
+      } finally {
+        loadingAdventures.value = false;
       }
     };
 
@@ -286,6 +301,9 @@ export default defineComponent({
     return {
       savedGames,
       adventures,
+      loadingAdventures,
+      adventuresError,
+      loadAdventures,
       playAdventure,
       loading,
       gamesError,
@@ -416,13 +434,15 @@ export default defineComponent({
   opacity: 0.85;
 }
 
-.games-error {
+.games-error,
+.adventures-error {
   text-align: center;
   padding: 2rem;
   color: #ef9a9a;
 }
 
-.games-error p {
+.games-error p,
+.adventures-error p {
   font-size: 1.1rem;
   margin-bottom: 1rem;
 }

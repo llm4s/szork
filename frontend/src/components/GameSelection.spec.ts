@@ -84,6 +84,32 @@ describe("GameSelection", () => {
     expect(wrapper.find(".ready-made-section").exists()).toBe(false);
   });
 
+  it.each(["network failure", "server refusal"])("recovers the ready-made adventures after a %s", async (failure) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    let libraryRequests = 0;
+    vi.mocked(getJson).mockImplementation(async (url: string) => {
+      if (url === "/api/games") return { status: "success", games: [game("g1", "My saved game")] };
+      if (url !== "/api/adventures") return flags;
+      libraryRequests += 1;
+      if (libraryRequests > 1) return { status: "success", adventures: [lostMine] };
+      if (failure === "network failure") throw new Error("Network Error");
+      return { status: "error", message: "Library unavailable" };
+    });
+
+    const wrapper = mountWithVuetify(GameSelection);
+    await flushPromises();
+
+    expect(wrapper.get('.adventures-error[role="alert"]').text()).toContain("Could not fetch ready-made adventures.");
+    expect(wrapper.find(".game-card .game-title").text()).toBe("My saved game");
+
+    await wrapper.get(".adventures-error button").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.find(".adventures-error").exists()).toBe(false);
+    expect(wrapper.get(".adventure-card .game-title").text()).toBe("The Lost Mine");
+    expect(vi.mocked(getJson).mock.calls.filter(([url]) => url === "/api/games")).toHaveLength(1);
+  });
+
   it("shows the server's capabilities", async () => {
     const wrapper = await mountSelection([]);
     const text = wrapper.find(".capabilities").text();

@@ -315,13 +315,13 @@ object AdventureGenerator {
     val Rejected = "The AI service rejected the request; the configured model may not be supported. See the server log."
   }
 
-  /** `outline` with repeated locations and the exits that lead nowhere dropped ([[OutlineMap.repair]]), and what is
-    * wrong with its map logged: a designer's outline, or one a client sends, is otherwise only known to match the
-    * schema.
+  /** `outline` with its location ids in lower_snake_case, and repeated locations and the exits that lead nowhere
+    * dropped ([[OutlineMap.repair]]), and what is wrong with its map logged: a designer's outline, or one a client
+    * sends, is otherwise only known to match the schema.
     */
   def withSoundMap(outline: AdventureOutline): AdventureOutline = {
     val review = OutlineMap.review(outline)
-    (review.dropped.map(_.text) ++ review.turned).foreach(what =>
+    (review.respelt ++ review.dropped.map(_.text) ++ review.turned).foreach(what =>
       logger.warn(s"Outline '${outline.title}': repaired - $what"))
     review.remaining.foreach(problem => logger.warn(s"Outline '${outline.title}': ${problem.text}"))
     review.outline

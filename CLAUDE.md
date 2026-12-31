@@ -132,8 +132,8 @@ quest ends the adventure (`GameEngine.ending`; the server then sends `gameEnded`
 Exit states: open = passable; closed = the player can simply open it (unless it has an obstacle); locked/sealed/blocked
 = impassable until the obstacle is overcome; hidden = unusable until discovered. **game/OutlineMap.scala** -
 `problems` returns typed `Problem`s (`ProblemKind`: unreachable locations, exits to nowhere, unknown directions or
-states, mismatched obstacles, a start with no way out, misplaced characters and items, ...); `repair` drops what it
-can. Outline items, like characters, have a location.
+states, mismatched obstacles, a start with no way out, misplaced characters and items, ...); `repair` makes every
+location id lower_snake_case and drops what it can. Outline items, like characters, have a location.
 
 **game/ExitGuard.scala** - The rule that a scene never moves the player through an exit that is not open (a move from A
 to B is refused when A has exits to B and none is `open`; a place no exit leads to, the opening scene and a look around

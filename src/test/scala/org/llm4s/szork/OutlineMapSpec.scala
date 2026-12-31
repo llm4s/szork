@@ -167,9 +167,60 @@ class OutlineMapSpec extends AnyFunSuite with Matchers with LoneElement {
     OutlineMap.repair(broken) shouldBe (broken, Nil)
   }
 
-  test("location ids are matched as the world state matches them: exactly") {
-    val broken = outline(location("hall", exit("north", "Study")), location("study", exit("south", "hall")))
-    texts(broken).head should include("leads to Study, which is not a location")
+  test("a location id that is not lower_snake_case is respelt wherever the outline gives it, and is not a problem") {
+    val ship = outline(
+      location("deck", exit("down", "Captain's Vault", "locked"), exit("north", "bow")),
+      location("Captain's Vault", exit("up", "deck")),
+      location("bow", exit("south", "Deck"))
+    ).copy(
+      importantItems = List(
+        ItemOutline("chart", "A sea chart", "Shows the reef", Some("Captain's Vault")),
+        ItemOutline("coin", "A coin", "Given at the start", None)),
+      keyCharacters = List(CharacterOutline("Voss", "captain", "cold", Some("captain's vault")))
+    )
+
+    val (repaired, notes) = OutlineMap.repair(ship)
+    repaired.keyLocations.map(l => l.id -> l.exits.map(_.targetId)) shouldBe List(
+      "deck" -> List("captain_s_vault", "bow"),
+      "captain_s_vault" -> List("deck"),
+      "bow" -> List("deck"))
+    repaired.importantItems.map(_.location) shouldBe List(Some("captain_s_vault"), None)
+    repaired.keyCharacters.map(_.location) shouldBe List(Some("captain_s_vault"))
+    // only the id is respelt: the player still reads the location's name
+    repaired.keyLocations.map(_.name) shouldBe ship.keyLocations.map(_.name)
+    notes shouldBe List("Captain's Vault: this location's id is now captain_s_vault")
+    OutlineMap.problems(ship) shouldBe Nil
+    OutlineMap.repair(repaired) shouldBe (repaired, Nil)
+  }
+
+  test("a move through the locked exit to a location whose id was respelt is refused") {
+    val ship = outline(
+      location("deck", exit("down", "Captain's Vault", "locked")),
+      location("Captain's Vault", exit("up", "deck", "locked")))
+    val world =
+      WorldSnapshot.fromOutline(Some(AdventureGenerator.withSoundMap(ship))).copy(currentLocation = Some("deck"))
+
+    val vault = world.locations.last.id
+    GameResponseValidator.IdPattern.matches(vault) shouldBe true
+    ExitGuard.blockedMove(world, vault).map(move => move.from -> move.to) shouldBe Some("deck" -> "captain_s_vault")
+  }
+
+  test("two locations whose ids are the same once respelt are one location written twice") {
+    val broken = outline(
+      location("hall", exit("north", "Old Study")),
+      location("Old Study", exit("south", "hall")),
+      location("old_study", exit("up", "hall")))
+
+    val (repaired, notes) = OutlineMap.repair(broken)
+    repaired.keyLocations.map(l => l.id -> l.exits.map(_.direction)) shouldBe List(
+      "hall" -> List("north"),
+      "old_study" -> List("south"))
+    notes shouldBe List("Old Study: this location's id is now old_study", "old_study: a second location with this id")
+  }
+
+  test("ids with nothing to make a location id of are left as they are, not made one empty id") {
+    val signs = outline(location("塔", exit("north", "門")), location("門", exit("south", "塔")))
+    OutlineMap.repair(signs) shouldBe (signs, Nil)
   }
 
   test("a character placed somewhere that is not a location is reported") {

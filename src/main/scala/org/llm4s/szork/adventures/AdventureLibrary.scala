@@ -4,7 +4,7 @@ import org.llm4s.szork.api.{ArtStyle, GameTheme}
 import org.llm4s.szork.error.*
 import org.llm4s.szork.error.ErrorHandling.*
 import org.llm4s.szork.game.{AdventureGenerator, AdventureOutline}
-import org.llm4s.szork.media.{AtomicFiles, MediaRef, PictureFiles}
+import org.llm4s.szork.media.{AtomicFiles, InProgress, MediaRef, PictureFiles}
 import org.llm4s.szork.media.Directories.deleteRecursively
 import org.slf4j.LoggerFactory
 import ujson.{Null, Obj, Value}
@@ -12,7 +12,6 @@ import ujson.{Null, Obj, Value}
 import java.nio.charset.StandardCharsets
 import java.nio.file.{Files, Path}
 import java.util.Base64
-import java.util.concurrent.{CompletableFuture, ConcurrentHashMap}
 import scala.jdk.CollectionConverters.*
 import scala.util.{Try, Using}
 
@@ -53,7 +52,7 @@ final class AdventureLibrary(val root: Path) {
 
   private val logger = LoggerFactory.getLogger(getClass.getSimpleName)
   // The media being made, by file: games that need a file already being made wait for that one result
-  private val inFlight = new ConcurrentHashMap[String, CompletableFuture[SzorkResult[MediaRef.Stored]]]()
+  private val inProgress = new InProgress[Path, MediaRef.Stored]
 
   private def adventureDir(id: String): Option[Path] =
     Option.when(isValidId(id))(root.resolve(id))
@@ -225,30 +224,12 @@ final class AdventureLibrary(val root: Path) {
     */
   private def storedOr(path: Path, urlDir: String, owner: Option[Path])(
     generate: => SzorkResult[String]): SzorkResult[MediaRef.Stored] = {
-    val key = path.toString
-    if (Files.isRegularFile(path)) Right(stored(urlDir, path))
-    else {
-      val mine = new CompletableFuture[SzorkResult[MediaRef.Stored]]()
-      inFlight.putIfAbsent(key, mine) match {
-        case null =>
-          var result: SzorkResult[MediaRef.Stored] = Left(CacheError(s"Could not keep ${path.getFileName}", None))
-          try {
-            result =
-              if (Files.isRegularFile(path)) Right(stored(urlDir, path))
-              else generate.flatMap(writeMedia(path, urlDir, owner, _))
-            result
-          } catch {
-            case e: Exception =>
-              result = Left(CacheError(s"Could not keep ${path.getFileName}: ${e.getMessage}", Some(e)))
-              throw e
-          } finally {
-            // Taken out before the result is given, so a game that asks after sees the file, or makes it again
-            inFlight.remove(key)
-            mine.complete(result)
-          }
-        case making => making.get()
-      }
-    }
+    def existing = Option.when(Files.isRegularFile(path))(stored(urlDir, path))
+    existing
+      .map(Right(_))
+      .getOrElse(inProgress.share(path) {
+        existing.map(Right(_)).getOrElse(generate.flatMap(writeMedia(path, urlDir, owner, _)))
+      })
   }
 
   private def writeMedia(

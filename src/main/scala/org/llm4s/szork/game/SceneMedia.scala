@@ -3,7 +3,7 @@ package org.llm4s.szork.game
 import org.llm4s.szork.adventures.AdventureLibrary
 import org.llm4s.szork.error.*
 import org.llm4s.szork.error.ErrorHandling.*
-import org.llm4s.szork.media.{MediaCache, MediaPlanner, MediaRef}
+import org.llm4s.szork.media.{InProgress, MediaCache, MediaPlanner, MediaRef}
 import org.llm4s.szork.spi.{ImageClient, MusicClient, TTSClient}
 import org.slf4j.LoggerFactory
 
@@ -80,19 +80,30 @@ private[game] final class SceneMedia(
     * for any other it is drawn from the scene's own description and kept for this game. With `update` - the Dungeon
     * Master saying the place now looks different, and how - a new picture is drawn for this game, and is the one this
     * game shows from then on.
+    *
+    * A player who comes back while the place is still being drawn waits for that picture, or for its update's if that
+    * is being drawn too.
     */
   def image(scene: GameScene, gameId: Option[String], update: Option[String] = None): Option[MediaRef] = {
     val location = scene.locationId
+    val place = (gameId.getOrElse(sessionId), location, style)
+    def latest = gameId.flatMap(MediaCache.latestImage(_, location, style)).map(MediaRef.Inline(_))
+    def drawn(description: String) = draw(description, gameId, Some(location)).map(MediaRef.Inline(_))
     val picture: SzorkResult[MediaRef] = update match {
-      case Some(look) => draw(look, gameId, Some(location)).map(MediaRef.Inline(_))
+      case Some(look) => SceneMedia.drawings.supersede(place)(drawn(look))
       case None =>
-        gameId.flatMap(MediaCache.latestImage(_, location, style)) match {
-          case Some(current) => Right(MediaRef.Inline(current))
+        latest match {
+          case Some(current) => Right(current)
           case None =>
             libraryPlace(location) match {
-              case Some((lib, adventureId, place)) =>
-                lib.imageOr(adventureId, location, style)(draw(SceneMedia.outlineImage(place), None, None))
-              case None => draw(scene.imageDescription, gameId, Some(location)).map(MediaRef.Inline(_))
+              case Some((lib, adventureId, outlined)) =>
+                lib.imageOr(adventureId, location, style)(draw(SceneMedia.outlineImage(outlined), None, None))
+              case None =>
+                SceneMedia.drawings
+                  .share(place)(latest.map(Right(_)).getOrElse(drawn(scene.imageDescription)))
+                  // If it was an update that failed, the place may have been drawn before it
+                  .left
+                  .flatMap(error => latest.toRight(error))
             }
         }
     }
@@ -149,6 +160,9 @@ private[game] final class SceneMedia(
 }
 
 object SceneMedia {
+
+  // The pictures being drawn for one game alone, by game, location and art style (the library shares its own)
+  private val drawings = new InProgress[(String, String, String), MediaRef]
 
   /** The prompt a picture is drawn from: `description` in `artStyle`. Playing and baking both draw through it, so a
     * picture looks the same whichever made it.

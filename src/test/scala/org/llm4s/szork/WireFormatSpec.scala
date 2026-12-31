@@ -1,5 +1,6 @@
 package org.llm4s.szork
 
+import org.llm4s.szork.api.ThemeValidator
 import org.llm4s.szork.game._
 import org.llm4s.szork.stubs.{DmAnswers, FakeAnthropic}
 import org.scalatest.funsuite.AnyFunSuite
@@ -87,11 +88,18 @@ class WireFormatSpec extends AnyFunSuite with Matchers {
     }
   }
 
-  test("a reasoning effort reaches the designer, the Dungeon Master and a model that reasons in its own way") {
+  test(
+    "a reasoning effort reaches the theme check, the designer, the Dungeon Master and a model that reasons in its own way") {
     import org.llm4s.llmconnect.model.ReasoningEffort
     val low = Some(ReasoningEffort.Low)
 
     // The Claude 5 models always reason: they are told how hard, and decide how much themselves
+    FakeAnthropic.using(_ => """{"valid": true, "message": "", "enhancedTheme": "A haunted wire"}""") { api =>
+      ThemeValidator.validate("a wire", reasoning = low)(using api.client(Some("claude-sonnet-5-5"))).validated shouldBe
+        true
+      api.requests.head("output_config")("effort").str shouldBe "low"
+      api.requests.head("thinking")("type").str shouldBe "adaptive"
+    }
     FakeAnthropic.using(_ => outlineAnswer) { api =>
       AdventureGenerator.generateAdventureOutline("a wire", reasoning = low)(using
         api.client(Some("claude-haiku-5-5"))) shouldBe Right(outline)

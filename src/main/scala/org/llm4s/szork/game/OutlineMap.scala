@@ -57,11 +57,12 @@ object OutlineMap {
     override def toString: String = text
   }
 
-  /** What [[review]] makes of an outline: the outline repaired, what was dropped from it, the ways back that were
-    * turned round, and what is still wrong with the repaired outline.
+  /** What [[review]] makes of an outline: the outline repaired, the location ids that were respelt, what was dropped
+    * from it, the ways back that were turned round, and what is still wrong with the repaired outline.
     */
   final case class Review(
     outline: AdventureOutline,
+    respelt: List[String],
     dropped: List[Problem],
     turned: List[String],
     remaining: List[Problem]) {
@@ -72,17 +73,19 @@ object OutlineMap {
 
   /** `outline` without what cannot be played, and one line for each thing dropped: a location whose id an earlier
     * location has, an exit to a location that is not in the outline, an exit back to its own location, and a second
-    * exit in a direction the location already has. One thing is put right rather than dropped: a way back given as
-    * "back" (or another direction relative to the player) becomes the opposite of the way there ([[alignReturns]]).
-    * Nothing else is changed; in particular a location that cannot be reached is kept (see [[problems]]).
+    * exit in a direction the location already has. Two things are put right rather than dropped: a location id that is
+    * not lower_snake_case becomes so, wherever the outline gives it ([[spellIds]]), and a way back given as "back" (or
+    * another direction relative to the player) becomes the opposite of the way there ([[alignReturns]]). Nothing else
+    * is changed; in particular a location that cannot be reached is kept (see [[problems]]).
     */
   def repair(outline: AdventureOutline): (AdventureOutline, List[String]) = {
     val checked = review(outline)
-    (checked.outline, checked.dropped.map(_.text) ++ checked.turned)
+    (checked.outline, checked.respelt ++ checked.dropped.map(_.text) ++ checked.turned)
   }
 
   /** What is wrong with `outline`, one problem each: what [[repair]] drops; then what is wrong with the repaired
-    * outline (see [[review]]). A way back that [[repair]] turns round is put right, not a problem.
+    * outline (see [[review]]). An id that [[repair]] respells, or a way back it turns round, is put right, not a
+    * problem.
     */
   def problems(outline: AdventureOutline): List[Problem] = review(outline).problems
 
@@ -95,8 +98,9 @@ object OutlineMap {
     * is not a location.
     */
   def review(outline: AdventureOutline): Review = {
-    val locations = outline.keyLocations.distinctBy(_.id)
-    val repeated = outline.keyLocations
+    val (spelt, respelt) = spellIds(outline)
+    val locations = spelt.keyLocations.distinctBy(_.id)
+    val repeated = spelt.keyLocations
       .diff(locations)
       .map(l => Problem(ProblemKind.RepeatedLocation, s"${l.id}: a second location with this id"))
     val ids = locations.map(_.id).toSet
@@ -109,8 +113,33 @@ object OutlineMap {
       (location.copy(exits = exits.toList), dropped)
     }
     val (aligned, turned) = alignReturns(kept.map(_._1))
-    val repaired = outline.copy(keyLocations = aligned)
-    Review(repaired, repeated ++ kept.flatMap(_._2), turned, remaining(repaired))
+    val repaired = spelt.copy(keyLocations = aligned)
+    Review(repaired, respelt, repeated ++ kept.flatMap(_._2), turned, remaining(repaired))
+  }
+
+  /** Writes every location id, and every reference to one, in lower_snake_case ([[WorldState.locationId]]).
+    *
+    * The Dungeon Master's answers can only name a location by such an id ([[GameResponseValidator.IdPattern]]). Of a
+    * location the outline calls "Captain's Vault" an answer has to spell the id another way, and [[ExitGuard]], which
+    * compares ids exactly, would let the player through the locked exit to it. An id that has no letter or digit to
+    * make a location id of is left as it is.
+    */
+  private def spellIds(outline: AdventureOutline): (AdventureOutline, List[String]) = {
+    def spell(id: String): String = Some(WorldState.locationId(id)).filter(_.nonEmpty).getOrElse(id)
+    val locations = outline.keyLocations.map { location =>
+      location.copy(
+        id = spell(location.id),
+        exits = location.exits.map(exit => exit.copy(targetId = spell(exit.targetId))))
+    }
+    val notes = outline.keyLocations.map(_.id).distinct.collect {
+      case id if spell(id) != id => s"$id: this location's id is now ${spell(id)}"
+    }
+    val spelt = outline.copy(
+      keyLocations = locations,
+      importantItems = outline.importantItems.map(item => item.copy(location = item.location.map(spell))),
+      keyCharacters = outline.keyCharacters.map(who => who.copy(location = who.location.map(spell)))
+    )
+    (spelt, notes)
   }
 
   // What is wrong with an outline that repair has nothing more to drop from

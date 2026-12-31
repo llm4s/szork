@@ -63,7 +63,7 @@ final class SzorkRoutes(
       case None => ujson.Obj("valid" -> false, "message" -> "Request must be a JSON object with a \"theme\" string")
       case Some(description) if description.length > SzorkConfig.MaxThemeChars =>
         ujson.Obj("valid" -> false, "message" -> SzorkRoutes.ThemeTooLong)
-      case Some(description) => ThemeValidator.validate(description)(using llmClient).toJson
+      case Some(description) => ThemeValidator.validate(description, config.reasoningEffort)(using llmClient).toJson
     }
   }
 

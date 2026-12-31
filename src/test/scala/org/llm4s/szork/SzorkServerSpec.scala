@@ -145,6 +145,7 @@ class SzorkServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
     val approved = postJson("/api/game/validate-theme", """{"theme": "a lighthouse"}""")
     approved("valid").bool shouldBe true
     approved("enhancedTheme").str shouldBe "A haunted lighthouse on a storm coast"
+    themeLLM.calls.last.options.reasoning shouldBe config.reasoningEffort
 
     val rejected = postJson("/api/game/validate-theme", """{"theme": "nothing"}""")
     rejected("valid").bool shouldBe false

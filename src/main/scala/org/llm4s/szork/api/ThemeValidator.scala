@@ -1,7 +1,7 @@
 package org.llm4s.szork.api
 
 import org.llm4s.llmconnect.LLMClient
-import org.llm4s.llmconnect.model.{Conversation, SystemMessage, UserMessage}
+import org.llm4s.llmconnect.model.{CompletionOptions, Conversation, ReasoningEffort, SystemMessage, UserMessage}
 import org.slf4j.LoggerFactory
 import scala.util.Try
 
@@ -50,11 +50,14 @@ object ThemeValidator {
       |- Interesting locations to visit
       |""".stripMargin
 
-  /** The LLM's verdict on `description`, or the theme let through unjudged if there is none. */
-  def validate(description: String)(using llm: LLMClient): Verdict = {
+  /** The LLM's verdict on `description`, reasoning with effort `reasoning` on a model that reasons (None: the model's
+    * default), or the theme let through unjudged if there is none.
+    */
+  def validate(description: String, reasoning: Option[ReasoningEffort] = None)(using llm: LLMClient): Verdict = {
     logger.info(s"Validating custom theme: ${description.take(100)}...")
     val conversation = Conversation(Seq(SystemMessage(SystemPrompt), UserMessage(prompt(description))))
-    Try(llm.complete(conversation)).toEither.left.map(_.getMessage).flatMap(_.left.map(_.message)) match {
+    val options = CompletionOptions().withReasoning(reasoning)
+    Try(llm.complete(conversation, options)).toEither.left.map(_.getMessage).flatMap(_.left.map(_.message)) match {
       case Right(completion) =>
         readVerdict(completion.content, description).getOrElse {
           logger.warn("The theme validator's answer could not be read; the theme is let through")

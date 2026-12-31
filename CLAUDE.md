@@ -176,8 +176,9 @@ the command that makes an adventure's media ahead of play. A game of a library a
 holds the media rules: a place is drawn once (a library adventure's location from its picture brief - written by
 **game/ArtDirector.scala**, a third llm4s agent, when the adventure is kept or baked - into the library; any
 other from the scene's `imageDescription`, into the per-game `MediaCache`) and drawn again only when the Dungeon
-Master's answer gives `imageUpdate`; music is the mood's one track, made once (games that need a missing track or
-picture at the same time share one generation). `docs/ADVENTURES.md` describes it all.
+Master's answer gives `imageUpdate`; music is the mood's one track, made once. What is needed again while it is being
+made, by another game or by a player who comes back to a place, is waited for (**media/InProgress.scala**).
+`docs/ADVENTURES.md` describes it all.
 
 **persistence/** - Step-based saves under `szork-saves/<game-id>/step-NNNN/`; `GameDirs` validates game ids before they
 reach the filesystem; a step is the whole `GameState` in one `state.json`, written whole into a new directory, and a

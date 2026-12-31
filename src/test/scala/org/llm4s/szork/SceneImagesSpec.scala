@@ -2,6 +2,7 @@ package org.llm4s.szork
 
 import java.nio.file.{Files, Path}
 import java.util.Base64
+import java.util.concurrent.{CountDownLatch, FutureTask, TimeUnit}
 import java.util.concurrent.atomic.AtomicInteger
 import org.llm4s.szork.config.ConfigReader
 import org.llm4s.error.LLMError
@@ -19,15 +20,18 @@ import org.llm4s.imagegeneration.{
 import org.llm4s.media.MediaType
 import org.llm4s.szork.api.{Capabilities, ImageProvider, SzorkConfig}
 import org.llm4s.szork.error.ImageGenerationError
-import org.llm4s.szork.game.IdGenerator
-import org.llm4s.szork.media.{MediaCache, SceneImageClient, SceneImages}
+import org.llm4s.szork.game.{GameEngine, IdGenerator}
+import org.llm4s.szork.media.{MediaCache, MediaRef, SceneImageClient, SceneImages}
 import org.llm4s.trace.TraceEvent
 import org.llm4s.szork.media.Directories.deleteRecursively
-import org.llm4s.szork.stubs.RecordingTracing
+import org.llm4s.szork.stubs.{RecordingTracing, ScriptedDm}
 import org.scalatest.BeforeAndAfterAll
+import org.scalatest.concurrent.Eventually.*
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
+import org.scalatest.time.{Seconds, Span}
 import scala.collection.mutable.ListBuffer
+import scala.util.Try
 
 class SceneImagesSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
 
@@ -193,6 +197,129 @@ class SceneImagesSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll {
     }
     MediaCache.latestImage(game, "hall", "pixel") shouldBe Some(b64("png:a hall"))
     llm4s.calls.get shouldBe 2
+  }
+
+  // --- a place asked for again while it is being drawn ---
+
+  private val NewLook = "The cave mouth glows with firelight"
+
+  /** An image client whose first picture of a place, and whose picture of its [[NewLook]], are held until let go. */
+  private final class Easel(
+    first: String => Either[LLMError, GeneratedImage] = image,
+    newLook: String => Either[LLMError, GeneratedImage] = image) {
+    val letFirstGo, letNewLookGo = new CountDownLatch(1)
+    val llm4s = new FakeLlm4sImageClient(prompt =>
+      if (prompt.contains(NewLook)) { letNewLookGo.await(); newLook(prompt) }
+      else { letFirstGo.await(); first(prompt) })
+  }
+
+  /** A game at the cavern's entrance, whose pictures are drawn at `easel`. */
+  private final class Visitor(easel: Easel) {
+    private val gameId = IdGenerator.gameId()
+    private val engine = new GameEngine(
+      ScriptedDm(),
+      sessionId = IdGenerator.sessionId(),
+      artStyle = Some("pixel"),
+      imageClient = Some(new SceneImageClient(easel.llm4s, "test/model")))
+    engine.initialize().isRight shouldBe true
+    private val entrance = engine.getCurrentScene.get
+
+    /** The entrance's picture: the text the fake client "drew". */
+    def picture(update: Option[String] = None): Option[String] =
+      engine.generateSceneImage(entrance, Some(gameId), update).map {
+        case MediaRef.Inline(data) => new String(Base64.getDecoder.decode(data))
+        case stored => fail(s"not this game's own picture: $stored")
+      }
+
+    /** Asks for the picture on a thread of its own, and returns when that thread is waiting. */
+    def ask(update: Option[String] = None): FutureTask[Option[String]] = {
+      val asked = new FutureTask[Option[String]](() => picture(update))
+      val thread = new Thread(asked)
+      thread.setDaemon(true)
+      thread.start()
+      eventually(timeout(Span(20, Seconds)))(thread.getState shouldBe Thread.State.WAITING)
+      asked
+    }
+  }
+
+  private def got(asked: FutureTask[Option[String]]): Option[String] = asked.get(20, TimeUnit.SECONDS)
+
+  test("a player who comes back while a place is being drawn waits for that picture") {
+    val easel = new Easel()
+    val visitor = new Visitor(easel)
+    val arrived = visitor.ask()
+    val cameBack = visitor.ask()
+    easel.letFirstGo.countDown()
+
+    got(arrived).get should include("Cavern Entrance")
+    got(cameBack) shouldBe got(arrived)
+    easel.llm4s.calls.get shouldBe 1
+  }
+
+  test("a new look asked for while a place is being drawn is drawn too, and is what a player who comes back sees") {
+    val easel = new Easel()
+    val visitor = new Visitor(easel)
+    val arrived = visitor.ask()
+    val changed = visitor.ask(Some(NewLook))
+    val cameBack = visitor.ask()
+    easel.letNewLookGo.countDown()
+
+    got(changed).get should include(NewLook)
+    got(cameBack) shouldBe got(changed)
+    easel.letFirstGo.countDown()
+    got(arrived).get should not include NewLook
+    easel.llm4s.calls.get shouldBe 2
+    visitor.picture() shouldBe got(changed)
+  }
+
+  test("a player who waited for a new look that could not be drawn sees the picture made before it") {
+    val easel = new Easel(newLook = _ => Left(InvalidPromptError("no")))
+    val visitor = new Visitor(easel)
+    val arrived = visitor.ask()
+    val changed = visitor.ask(Some(NewLook))
+    val cameBack = visitor.ask()
+    easel.letFirstGo.countDown()
+    got(arrived).get should include("Cavern Entrance")
+    easel.letNewLookGo.countDown()
+
+    got(changed) shouldBe None
+    got(cameBack) shouldBe got(arrived)
+    easel.llm4s.calls.get shouldBe 2
+  }
+
+  test("a first picture that could not be drawn leaves the new look to wait for") {
+    val easel = new Easel(first = _ => Left(InvalidPromptError("no")))
+    val visitor = new Visitor(easel)
+    val arrived = visitor.ask()
+    val changed = visitor.ask(Some(NewLook))
+    easel.letFirstGo.countDown()
+    got(arrived) shouldBe None
+    val cameBack = visitor.ask()
+    easel.letNewLookGo.countDown()
+
+    got(changed).get should include(NewLook)
+    got(cameBack) shouldBe got(changed)
+    easel.llm4s.calls.get shouldBe 2
+  }
+
+  test("a picture that could not be drawn is drawn again on the next visit, not for the player who was waiting") {
+    val failures = List[() => Either[LLMError, GeneratedImage]](
+      () => Left(ImageRateLimitError("slow down")),
+      () => throw new IllegalStateException("broken"))
+    failures.foreach { failure =>
+      val asked = new AtomicInteger()
+      val easel = new Easel(first = prompt => if (asked.incrementAndGet() == 1) failure() else image(prompt))
+      val visitor = new Visitor(easel)
+      val arrived = visitor.ask()
+      val cameBack = visitor.ask()
+      easel.letFirstGo.countDown()
+
+      Try(got(arrived)).toOption.flatten shouldBe None
+      got(cameBack) shouldBe None
+      easel.llm4s.calls.get shouldBe 1
+      visitor.picture().get should include("Cavern Entrance")
+      easel.llm4s.calls.get shouldBe 2
+    }
   }
 
   test("another provider or model does not reuse a cached image") {

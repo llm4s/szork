@@ -74,12 +74,13 @@ class GameStateCorrectnessSpec extends AnyFunSuite with Matchers {
     engine.initialize().isRight shouldBe true
     engine.processCommand("go north").isRight shouldBe true
     val saved = engine.getGameState("game-1", None, None)
-    saved.visitedLocations shouldBe Set("cavern_entrance", "hall")
+    val visited = saved.worldState.locations.filter(_.visited).map(_.id).toSet
+    visited shouldBe Set("cavern_entrance", "hall")
 
     val restored = new GameEngine(ScriptedDm(), sessionId = "visits-restored")
     restored.restoreGameState(saved)
     restored.getCurrentScene shouldBe engine.getCurrentScene
-    restored.getGameState("game-1", None, None).visitedLocations shouldBe saved.visitedLocations
+    restored.getGameState("game-1", None, None).worldState.locations.filter(_.visited).map(_.id).toSet shouldBe visited
   }
 
   test("scene media is requested only when the player moves to a new location") {

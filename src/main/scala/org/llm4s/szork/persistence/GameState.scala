@@ -10,7 +10,6 @@ case class GameState(
   artStyle: Option[ArtStyle],
   adventureOutline: Option[AdventureOutline], // Full adventure design
   currentScene: Option[GameScene],
-  visitedLocations: Set[String],
   inventory: List[String],
   createdAt: Long,
   lastSaved: Long,

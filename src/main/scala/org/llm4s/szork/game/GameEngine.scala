@@ -524,8 +524,6 @@ class GameEngine(
       artStyle = gameArtStyle,
       adventureOutline = outline, // Include the full adventure outline
       currentScene = currentScene,
-      // the places the world state records as visited (it saves them itself too)
-      visitedLocations = world.snapshot.locations.filter(_.visited).map(_.id).toSet,
       inventory = inventory.list,
       worldState = world.snapshot,
       createdAt = createdAt,

@@ -104,7 +104,6 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
           items = List("torch"),
           npcs = List()
         )),
-      visitedLocations = Set("start"),
       inventory = List("torch"),
       createdAt = System.currentTimeMillis(),
       lastSaved = System.currentTimeMillis(),
@@ -152,7 +151,6 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
       artStyle = Some(ArtStyle("illustration", "Illustration")),
       adventureOutline = None,
       currentScene = None,
-      visitedLocations = Set(),
       inventory = List("lamp"),
       createdAt = System.currentTimeMillis(),
       lastSaved = System.currentTimeMillis(),
@@ -195,7 +193,6 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
       artStyle = None,
       adventureOutline = None,
       currentScene = None,
-      visitedLocations = Set(),
       inventory = List(),
       createdAt = System.currentTimeMillis(),
       lastSaved = System.currentTimeMillis(),
@@ -255,7 +252,6 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
       artStyle = None,
       adventureOutline = None,
       currentScene = None,
-      visitedLocations = Set(),
       inventory = List(),
       createdAt = System.currentTimeMillis(),
       lastSaved = System.currentTimeMillis(),
@@ -328,7 +324,7 @@ class StepPersistenceSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
 
   /** A state of the test game, told from others by what the player carries. */
   private def carrying(item: String) =
-    GameState(testGameId, None, None, None, None, Set(), List(item), 1L, 1L, 1L, 0L)
+    GameState(testGameId, None, None, None, None, List(item), 1L, 1L, 1L, 0L)
 
   private def gameMetadata(step: Int) =
     GameMetadata(testGameId, "fantasy", "pixel", "Test", 1L, 1L, 1L, 0L, currentStep = step, totalSteps = step)

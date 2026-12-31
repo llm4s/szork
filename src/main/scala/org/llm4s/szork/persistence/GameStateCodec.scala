@@ -30,7 +30,6 @@ object GameStateCodec {
           )
         }
         .getOrElse(Null),
-      "visitedLocations" -> state.visitedLocations.toList,
       "inventory" -> state.inventory,
       "createdAt" -> ts(state.createdAt),
       "lastSaved" -> ts(state.lastSaved),
@@ -81,7 +80,6 @@ object GameStateCodec {
               npcs = s("npcs").arr.map(_.str).toList
             ))
       },
-      visitedLocations = json("visitedLocations").arr.map(_.str).toSet,
       inventory = json("inventory").arr.map(_.str).toList,
       createdAt = readTs(json("createdAt")),
       lastSaved = readTs(json("lastSaved")),

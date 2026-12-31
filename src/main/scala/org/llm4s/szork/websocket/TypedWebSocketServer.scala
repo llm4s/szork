@@ -716,7 +716,7 @@ class TypedWebSocketServer(
     session.unsavedGame = Some(
       GameMetadataHelper.initial(
         gameId = session.gameId,
-        adventureTitle = outline.map(_.title).getOrElse("Untitled Adventure"),
+        adventureTitle = outline.map(_.title).getOrElse(GameLoadedMessage.Untitled),
         theme = session.theme.map(_.name).getOrElse("default"),
         artStyle = session.artStyle.map(_.id).getOrElse("default"),
         createdAt = System.currentTimeMillis()

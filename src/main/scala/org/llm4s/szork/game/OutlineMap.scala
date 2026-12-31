@@ -158,11 +158,6 @@ object OutlineMap {
 
   private def hasObstacle(exit: ExitOutline): Boolean = exit.obstacle.exists(_.trim.nonEmpty)
 
-  private val Opposite: Map[String, String] =
-    Seq("north" -> "south", "east" -> "west", "up" -> "down", "in" -> "out").flatMap { case (a, b) =>
-      Seq(a -> b, b -> a)
-    }.toMap
-
   private val Directions: Set[String] = AdventureOutlineSchema.Directions.toSet
 
   /** Gives each way back the opposite direction of the way there, where the designer gave it relative to the player.
@@ -182,7 +177,7 @@ object OutlineMap {
     val aligned = locations.map { location =>
       location.exits.foldLeft((Vector.empty[ExitOutline], Vector.empty[String])) { case ((done, notes), exit) =>
         val wanted = Option
-          .unless(Directions(exit.direction))(ways.get((exit.targetId, location.id)).flatMap(Opposite.get))
+          .unless(Directions(exit.direction))(ways.get((exit.targetId, location.id)).flatMap(WorldState.opposite))
           .flatten
           .filterNot(direction =>
             location.exits.exists(_.direction == direction) || done.exists(_.direction == direction))

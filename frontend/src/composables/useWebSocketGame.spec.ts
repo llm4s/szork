@@ -75,6 +75,56 @@ describe("useWebSocketGame", () => {
     ]);
   });
 
+  it("reports an interrupted start without asking for a second game on reconnect", async () => {
+    const game = useWebSocketGame();
+    const starting = game.startNewGame({ theme: caves });
+    latest().open();
+    await starting;
+    expect(latest().sentTypes()).toEqual(["newGame"]);
+
+    latest().drop();
+    expect(game.startFailed.value).toBeNull();
+    await reconnect();
+
+    expect(game.isConnected.value).toBe(true);
+    expect(latest().sentTypes()).toEqual([]);
+    expect(game.startFailed.value).toBe("Lost the connection while starting the adventure. Check your saved games.");
+    expect(game.errorMessage.value).toBe(game.startFailed.value);
+    expect(game.errorSnackbar.value).toBe(true);
+  });
+
+  it("reports an interrupted start when reconnection attempts run out", async () => {
+    const game = useWebSocketGame();
+    const starting = game.startNewGame({ theme: caves });
+    latest().open();
+    await starting;
+
+    latest().drop();
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      await vi.advanceTimersByTimeAsync(1_000 * attempt);
+      latest().drop();
+    }
+
+    expect(game.isConnected.value).toBe(false);
+    expect(game.startFailed.value).toBe("Lost the connection while starting the adventure. Check your saved games.");
+    expect(game.errorSnackbar.value).toBe(true);
+    expect(FakeWebSocket.instances.flatMap((socket) => socket.sentTypes())).toEqual(["newGame"]);
+  });
+
+  it("sends the first start after reconnecting if it was still queued", async () => {
+    const game = useWebSocketGame();
+    const starting = game.startNewGame({ theme: caves });
+    latest().open();
+    latest().drop();
+    await starting;
+    expect(latest().sentTypes()).toEqual([]);
+
+    await reconnect();
+
+    expect(latest().sentTypes()).toEqual(["newGame"]);
+    expect(game.startFailed.value).toBeNull();
+  });
+
   it("resumes the session when a command is sent while waiting to reconnect", async () => {
     const game = await startedGame();
     latest().drop();

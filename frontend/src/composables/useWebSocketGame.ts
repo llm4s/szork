@@ -317,11 +317,15 @@ export function useWebSocketGame() {
       lastMessageIndex = data.messageIndex;
       applyFlags(data);
       endStreaming();
+      const pictures = new Map(
+        Object.entries(data.conversationImages ?? {}).map(([location, image]) => [location, pictureSource(image)])
+      );
       messages.value = data.conversation.map((entry) => ({
         text: entry.content,
         isUser: entry.role === "user",
         timestamp: new Date(),
-        image: pictureSource(entry.image, entry.url),
+        image:
+          entry.imageLocation === undefined ? pictureSource(entry.image, entry.url) : pictures.get(entry.imageLocation),
       }));
       const lastMessage = messages.value[messages.value.length - 1];
       if (lastMessage && !lastMessage.isUser) {

@@ -649,7 +649,7 @@ describe("useWebSocketGame", () => {
       sessionId: "sess-2",
       gameId: "game-1",
       conversation: [
-        { role: "assistant", content: "You are in a cave." },
+        { role: "assistant", content: "You are in a cave.", image: "QUJD" },
         { role: "user", content: "look" },
         { role: "assistant", content: "It is dark." },
       ],
@@ -662,9 +662,43 @@ describe("useWebSocketGame", () => {
       [true, "look"],
       [false, "It is dark."],
     ]);
+    expect(game.messages.value[0].image).toBe("data:image/png;base64,QUJD");
     expect(game.messages.value[2].scene).toEqual(scene);
     expect(game.sessionId.value).toBe("sess-2");
     expect(game.loadFailed.value).toBeNull();
+  });
+
+  it("shows a shared transcript picture on each line that refers to it", async () => {
+    const game = useWebSocketGame();
+    const loading = game.loadGame("game-1");
+    latest().open();
+    await loading;
+    latest().receive("gameLoaded", {
+      ...flags,
+      sessionId: "sess-2",
+      gameId: "game-1",
+      messageIndex: 6,
+      conversationImages: { cave: "/9j/QUJD" },
+      conversation: [
+        { role: "assistant", content: "You are in a cave.", imageLocation: "cave" },
+        { role: "user", content: "go north" },
+        { role: "assistant", content: "You enter a hall.", url: "/api/library/hall.jpg" },
+        { role: "user", content: "go south" },
+        { role: "assistant", content: "You are back in the cave.", imageLocation: "cave" },
+        { role: "user", content: "look" },
+        { role: "assistant", content: "It is dark." },
+      ],
+    });
+
+    expect(game.messages.value.map((m) => [m.text, m.image])).toEqual([
+      ["You are in a cave.", "data:image/jpeg;base64,/9j/QUJD"],
+      ["go north", undefined],
+      ["You enter a hall.", "/api/library/hall.jpg"],
+      ["go south", undefined],
+      ["You are back in the cave.", "data:image/jpeg;base64,/9j/QUJD"],
+      ["look", undefined],
+      ["It is dark.", undefined],
+    ]);
   });
 
   it("reloads when the response to the first command after loading was lost", async () => {

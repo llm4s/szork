@@ -244,10 +244,17 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     c.await("streamComplete")
     val again = connect()
     again.sendJson("type" -> "loadGame", "gameId" -> gameId, "image" -> true)
-    val lines = again.await("gameLoaded")("data")("conversation").arr
-    lines.head("image").str shouldBe "QUJD"
-    lines.last.obj.get("image") shouldBe None // answered in place: it was shown without a picture
+    val loaded = again.await("gameLoaded")("data")
+    loaded("conversationImages") shouldBe ujson.Obj("cavern_entrance" -> "QUJD")
+    val lines = loaded("conversation").arr
+    lines.head("imageLocation").str shouldBe "cavern_entrance"
+    lines.last.obj.get("imageLocation") shouldBe None // answered in place: it was shown without a picture
     lines.last.obj.get("url") shouldBe None
+
+    again.sendJson("type" -> "loadGame", "gameId" -> gameId, "image" -> false)
+    val withoutInline = again.await("gameLoaded")("data")
+    withoutInline("conversationImages").obj shouldBe empty
+    withoutInline("conversation").arr.head.obj.get("imageLocation") shouldBe None
     c.close()
     again.close()
 
@@ -257,9 +264,11 @@ class WebSocketServerSpec extends AnyFunSuite with Matchers with BeforeAndAfterA
     l.await("imageReady")
     val reloaded = connect()
     reloaded.sendJson("type" -> "loadGame", "gameId" -> libraryGame, "image" -> true)
-    val opening = reloaded.await("gameLoaded")("data")("conversation").arr.head
+    val loadedLibrary = reloaded.await("gameLoaded")("data")
+    val opening = loadedLibrary("conversation").arr.head
     opening("url").str should startWith(s"/api/library/adventures/${cavernAdventure.id}/images/cavern_entrance")
-    opening.obj.get("image") shouldBe None
+    opening.obj.get("imageLocation") shouldBe None
+    loadedLibrary("conversationImages").obj shouldBe empty
 
     val without = connect()
     without.sendJson("type" -> "loadGame", "gameId" -> libraryGame, "image" -> false)

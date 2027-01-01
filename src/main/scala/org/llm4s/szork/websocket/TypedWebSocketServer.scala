@@ -490,12 +490,14 @@ class TypedWebSocketServer(
   private def gameLoaded(session: GameSession): GameLoadedMessage = {
     val (engine, features) = (session.engine, session.features)
     val state = engine.getGameState(session.gameId, session.theme, session.artStyle)
+    val (conversation, conversationImages) = transcript(engine, session.gameId, features.image)
     GameLoadedMessage(
       sessionId = session.id,
       gameId = session.gameId,
       title = state.adventureTitle.getOrElse(GameLoadedMessage.Untitled),
       messageIndex = engine.getMessageCount,
-      conversation = transcript(engine, session.gameId, features.image),
+      conversation = conversation,
+      conversationImages = conversationImages,
       currentLocation = state.currentScene.map(_.locationId),
       currentScene = state.currentScene.map(convertScene),
       ttsEnabled = features.tts,
@@ -609,17 +611,33 @@ class TypedWebSocketServer(
         }
     }
 
-  /** A game's transcript for the browser; with `pictures`, each line that was shown with a picture carries the one its
-    * location has now.
+  /** A game's transcript for the browser. Use each pictured location's current picture, reading it once per load. Lines
+    * refer to inline pictures by location id and carry library URLs directly.
     */
-  private def transcript(engine: GameEngine, gameId: String, pictures: Boolean): Seq[ConversationEntry] =
-    engine.getTranscript.map { line =>
-      line.pictured.filter(_ => pictures).flatMap(engine.pictureOf(_, Some(gameId))) match {
-        case Some(MediaRef.Inline(image)) => ConversationEntry(line.role, line.content, image = Some(image))
+  private def transcript(
+    engine: GameEngine,
+    gameId: String,
+    pictures: Boolean): (Seq[ConversationEntry], Map[String, String]) = {
+    val lines = engine.getTranscript
+    val picturesByLocation =
+      if (pictures)
+        lines.iterator
+          .flatMap(_.pictured)
+          .distinct
+          .flatMap(location => engine.pictureOf(location, Some(gameId)).map(location -> _))
+          .toMap
+      else Map.empty[String, MediaRef]
+
+    val conversation = lines.map { line =>
+      line.pictured.flatMap(picturesByLocation.get) match {
+        case Some(MediaRef.Inline(_)) => ConversationEntry(line.role, line.content, imageLocation = line.pictured)
         case Some(MediaRef.Stored(url)) => ConversationEntry(line.role, line.content, url = Some(url))
         case None => ConversationEntry(line.role, line.content)
       }
     }
+    val inlinePictures = picturesByLocation.collect { case (location, MediaRef.Inline(image)) => location -> image }
+    (conversation, inlinePictures)
+  }
 
   /** The media a completed turn announces, with the scene it is for, captured when the turn ends. */
   private final case class TurnMedia(

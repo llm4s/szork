@@ -10,10 +10,12 @@ import scala.concurrent.{Await, ExecutionContext}
 import scala.concurrent.duration._
 import scala.jdk.CollectionConverters._
 import org.llm4s.szork.api._
+import org.llm4s.szork.adventures.AdventureLibrary
 import org.llm4s.szork.error.AudioGenerationError
 import org.llm4s.szork.error.ErrorHandling.SzorkResult
 import org.llm4s.szork.game.GameEngine
 import org.llm4s.szork.media.Directories.deleteRecursively
+import org.llm4s.szork.media.MediaCache
 import org.llm4s.szork.persistence.StepPersistence
 import org.llm4s.szork.spi.{MusicClient, TTSClient}
 import org.llm4s.szork.stubs.{DmAnswers, FakeImageClient, LocalServer, ScriptedDm, TestWsClient}
@@ -546,6 +548,43 @@ class GameSessionsSpec extends AnyFunSuite with Matchers with BeforeAndAfterAll 
     typesSoFar(c) should not contain "narrationReady"
     spoken.isEmpty shouldBe true
     c.close()
+  }
+
+  test("loading a saved game sends each location's inline picture once, even after repeat visits") {
+    val c = connect()
+    val (sessionId, gameId) = startGame(c)
+    try {
+      val style = AdventureLibrary.styleOf(None)
+      MediaCache.cacheImage(gameId, "cavern_entrance", "the entrance", style, "QUJD", 1L)
+      MediaCache.cacheImage(gameId, "hall", "the hall", style, "REVG", 1L)
+      val commands = List("go north", "look", "examine wall", "go north")
+      val answers = commands.map { command =>
+        c.sendJson("type" -> "streamCommand", "command" -> command)
+        c.await("streamComplete")("data")("text").str
+      }
+      Await.result(server.endGame(gameId)(()), 10.seconds)
+
+      loadGame(c, gameId)
+      val loaded = c.await("gameLoaded")("data")
+      loaded("sessionId").str should not be sessionId
+      val payload = loaded.render()
+      List("QUJD", "REVG").foreach { image =>
+        val jsonString = ujson.Str(image).render()
+        payload.sliding(jsonString.length).count(_ == jsonString) shouldBe 1
+      }
+      loaded("conversationImages") shouldBe ujson.Obj("cavern_entrance" -> "QUJD", "hall" -> "REVG")
+      val lines = loaded("conversation").arr.toList
+      lines.map(line => line("role").str -> line("content").str) shouldBe
+        ("assistant" -> "You are at the cavern entrance.") ::
+        commands.zip(answers).flatMap { case (command, answer) =>
+          List("user" -> command, "assistant" -> answer)
+        }
+      lines.map(_.obj.get("imageLocation").map(_.str)) shouldBe
+        List(Some("cavern_entrance"), None, Some("hall"), None, Some("cavern_entrance"), None, None, None, Some("hall"))
+    } finally {
+      c.close()
+      MediaCache.clearGameCache(gameId)
+    }
   }
 
   test("a step is loaded from its state.json alone: other files in its directory do not matter") {

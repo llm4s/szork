@@ -110,6 +110,8 @@ export interface GameLoadedMessage {
     /** The session's message index, as in sessionResumed. */
     messageIndex: number;
     conversation: ConversationEntry[];
+    /** Base64 pictures shared by the conversation lines, keyed by location ID. Absent on older servers. */
+    conversationImages?: Record<string, string>;
     currentLocation?: string;
     currentScene?: SceneData;
   };
@@ -303,7 +305,10 @@ export interface ExitData {
 export interface ConversationEntry {
   role: "user" | "assistant";
   content: string;
-  /** The picture the line was shown with: Base64 (made for this game) or a library URL. */
+  /** The location's picture in gameLoaded.conversationImages. */
+  imageLocation?: string;
+  /** An older server sends the inline picture on the line itself. */
   image?: string;
+  /** The adventure library's picture URL. */
   url?: string;
 }

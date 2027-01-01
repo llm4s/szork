@@ -155,7 +155,8 @@ object GameStartedMessage {
 /** A loaded game. `messageIndex` is the session's message index (as in [[SessionResumedMessage]]), so a client can tell
   * on resuming whether it missed a response. The feature flags are the ones the session now uses: loading a game that
   * is already open applies the features this request asked for to its session. `title` is the adventure's title, or
-  * [[GameLoadedMessage.Untitled]] for a game played without a designed adventure.
+  * [[GameLoadedMessage.Untitled]] for a game played without a designed adventure. `conversationImages` maps location
+  * ids to their Base64 pictures, shared by all transcript lines that refer to them.
   */
 case class GameLoadedMessage(
   sessionId: String,
@@ -163,6 +164,7 @@ case class GameLoadedMessage(
   title: String,
   messageIndex: Int,
   conversation: Seq[ConversationEntry],
+  conversationImages: Map[String, String],
   currentLocation: Option[String] = None,
   currentScene: Option[SceneData] = None,
   ttsEnabled: Boolean,
@@ -373,13 +375,13 @@ object ExitData {
   implicit val rw: ReadWriter[ExitData] = macroRW
 }
 
-/** A line of a loaded game's transcript, with the picture it was shown with if there is one: `image` (Base64, made for
-  * this game) or `url` (the adventure library's, to fetch).
+/** A line of a loaded game's transcript, with a picture if it was shown with one: `imageLocation` (a key in
+  * `conversationImages`) or `url` (the adventure library's, to fetch).
   */
 case class ConversationEntry(
   role: String,
   content: String,
-  image: Option[String] = None,
+  imageLocation: Option[String] = None,
   url: Option[String] = None
 )
 object ConversationEntry {

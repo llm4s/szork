@@ -262,6 +262,13 @@ export function useWebSocketGame() {
           log(`Reconnected while loading; asking for game ${pendingLoad.gameId} again`);
           created.loadGame(pendingLoad.gameId, pendingLoad.features);
         }
+        // Until gameStarted there is no session to resume. Asking again could create a second game.
+        const startConnectionLost = (state === "open" && reconnected) || state === "closed";
+        if (startConnectionLost && pendingStart && !created.hasQueued("newGame") && !disposed) {
+          pendingStart = false;
+          startFailed.value = "Lost the connection while starting the adventure. Check your saved games.";
+          showError(startFailed.value);
+        }
         // The client has given up reconnecting: the answer being waited for will not come
         if (state === "closed" && awaitingResponse.value && !disposed) {
           failTurn("Lost the connection to the server.");
